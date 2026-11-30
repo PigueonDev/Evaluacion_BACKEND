@@ -152,6 +152,17 @@ class DocumentacionYErroresTest(BaseAPI):
         self.assertNotContains(swagger, "cdn.jsdelivr")
         self.assertEqual(self.client.get("/api/swagger/?script=").status_code, 200)
         self.assertEqual(self.client.get("/api/redoc/").status_code, 200)
+        # Rutas de Rodrigo: se abren sin token y un Bearer inválido no las oculta.
+        for ruta, marca in (("/api/schema/swagger/", "swagger-ui"), ("/api/schema/redoc/", "redoc")):
+            pagina = self.client.get(ruta, HTTP_AUTHORIZATION="Bearer no-es-un-jwt")
+            self.assertEqual(pagina.status_code, 200, pagina.content[:200])
+            self.assertContains(pagina, marca)
+        esquema = self.client.get("/api/schema/", HTTP_ACCEPT="application/vnd.oai.openapi+json", HTTP_AUTHORIZATION="Bearer no-es-un-jwt")
+        self.assertEqual(esquema.status_code, 200)
+        cuerpo = esquema.json()
+        for nombre in ("UsuarioPublico", "CartaUsuario", "CartaSeguimientoRequest", "ActividadUsuario", "TokenRespuesta"):
+            self.assertIn(nombre, cuerpo["components"]["schemas"])
+        self.assertEqual(cuerpo["components"]["securitySchemes"]["BearerAuth"]["scheme"], "bearer")
 
     def test_ruta_inexistente_responde_404_en_json(self):
         self.autenticar(self.admin)
