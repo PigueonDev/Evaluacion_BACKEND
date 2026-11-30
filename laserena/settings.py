@@ -208,9 +208,15 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "API SGR · Municipalidad de La Serena",
     "DESCRIPTION": (
         "API RESTful del Sistema de Gestión de Resultados (SGR) de las delegaciones municipales.\n\n"
-        "1. Obtén los tokens en `POST /api/token/` con tu usuario (`username`) y contraseña (`password`) del SGR.\n"
-        "2. Pulsa el botón **Authorize** (Autorizar) y pega el valor de `access` (sin escribir «Bearer»).\n"
-        "3. El token de acceso dura 15 minutos; renuévalo con el token de renovación (`refresh`) en `POST /api/token/renovar/`.\n\n"
+        "1. Obtén los tokens en `POST /api/token/` con el usuario (`username`) y la contraseña (`password`) del SGR.\n"
+        "2. Copia solo el valor de `access`. En Swagger pulsa **Authorize** y pégalo (sin escribir «Bearer»). "
+        "El candado usa el esquema `BearerAuth`.\n"
+        "3. El token de acceso dura 15 minutos. Renuévalo con `refresh` en `POST /api/token/renovar/`.\n\n"
+        "Swagger: `/api/swagger/` y `/api/schema/swagger/`. ReDoc: `/api/redoc/` y `/api/schema/redoc/`. "
+        "Esas pantallas se abren sin token. Cada recurso publica el serializer del perfil Administrador y el del "
+        "perfil Usuario (Supervisor y Administrativo): `UsuarioAdmin` y `UsuarioPublico`, `CartaAdmin`, "
+        "`CartaUsuario` y `CartaSeguimiento` (en el esquema, `CartaSeguimientoRequest`), "
+        "`ActividadAdmin` y `ActividadUsuario`.\n\n"
         "El perfil **Administrador** recibe todos los campos. Los perfiles **Supervisor** y **Administrativo** "
         "(perfil Usuario) solo reciben campos públicos y operacionales de su delegación: nunca contraseñas, "
         "correos, teléfonos ni contactos personales.\n\n"
@@ -220,6 +226,9 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "CONTACT": {"name": "Cristhopher Rubio y Rodrigo Álvarez · INACAP La Serena"},
     "SERVE_INCLUDE_SCHEMA": False,
+    # La documentación no autentica: un Bearer ausente o inválido no debe ocultar el esquema ni los serializers.
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
+    "SERVE_AUTHENTICATION": [],
     "PREPROCESSING_HOOKS": ["api.esquema.ocultar_rutas_anteriores"],
     "SCHEMA_PATH_PREFIX": r"/api/",
     "COMPONENT_SPLIT_REQUEST": True,
@@ -231,6 +240,8 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "TipoCartaEnum": "oficina.models.Carta.TIPOS",
         "TipoTareaEnum": "servicios.models.TareaPreparatoria.TIPOS",
+        "EstadoCartaEnum": "oficina.models.Carta.ESTADOS",
+        "EstadoActividadEnum": "servicios.models.Actividad.ESTADOS",
     },
     "TAGS": [
         {"name": "Autenticación JWT", "description": "Obtención, renovación, verificación y revocación de tokens."},

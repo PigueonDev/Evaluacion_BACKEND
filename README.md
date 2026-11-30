@@ -23,7 +23,7 @@ App `api` con Django REST Framework (vistas basadas en funciones con `@api_view`
 | Mantenedor 2: cartas de Oficina de Partes | `/api/cartas/`, `/api/cartas/<id>/` | GET, POST, PUT, DELETE |
 | Transacción «Registrar actividad» | `/api/actividades/`, `/api/actividades/<id>/`, `.../tareas/<id>/`, `.../revision/` | consultar, registrar (atómica, con tareas), modificar, anular (DELETE), marcar tarea, aprobar o rechazar |
 | Exportaciones | `/api/cartas/exportar/excel/` y `/pdf/`, `/api/actividades/exportar/excel/` y `/pdf/` | Excel (openpyxl) y PDF (ReportLab); también con botones en `/oficina/cartas/` y `/servicios/actividades/` |
-| Documentación | `/api/swagger/`, `/api/redoc/`, `/api/esquema/` | Swagger UI con el botón **Authorize** (BearerAuth). `/api/schema/` queda como alias |
+| Documentación | `/api/swagger/`, `/api/redoc/`, `/api/esquema/`, `/api/schema/swagger/`, `/api/schema/redoc/` | Swagger y ReDoc se abren sin token. **Authorize** usa el esquema BearerAuth: se pega solo el `access` de `POST /api/token/` |
 
 El perfil **Administrador** recibe todos los campos. **Supervisor** y **Administrativo** (perfil Usuario) solo reciben campos públicos de su delegación: nunca contraseñas, correos, teléfonos ni contactos personales, tampoco en Excel o PDF. Todas las respuestas son JSON y en español; los errores usan el formato `{"error": {"codigo", "tipo", "mensaje", "detalle"}}` y los listados `{"total", "siguiente", "anterior", "resultados"}`. Solo el par de credenciales (`username`, `password`) y los tokens (`access`, `refresh`) conservan los nombres del estándar JWT. Las recomendaciones de seguridad obtenidas con IA y su prueba están en `EVIDENCIAS_IA.md` (sección 8).
 

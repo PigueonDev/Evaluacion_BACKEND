@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import ProtectedError, Q
 from django.http import Http404
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiExample, OpenApiParameter, OpenApiResponse, PolymorphicProxySerializer, extend_schema
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
@@ -57,6 +57,11 @@ from .serializers import (
 )
 
 User = get_user_model()
+
+
+def _segun_perfil(nombre, administrador, usuario, muchos=False):
+    """Publica en el esquema el serializer del Administrador y el del perfil Usuario."""
+    return PolymorphicProxySerializer(component_name=nombre, serializers=[administrador, usuario], resource_type_field_name=None, many=muchos)
 
 
 def _paginar(request, queryset, serializer_class):
@@ -146,14 +151,14 @@ class RenovarTokenView(_ConLimiteDeIntentos, TokenRefreshView):
 
 
 @extend_schema(tags=["Autenticación JWT"], auth=[], summary="Verificar un token", description="Responde 200 si el token es válido y no ha vencido; 401 si no lo es.",
-               responses={200: OpenApiResponse(description="Token válido."), 401: ERROR_401})
+    responses={200: OpenApiResponse(description="Token válido."), 401: ERROR_401})
 class VerificarTokenView(_ConLimiteDeIntentos, TokenVerifyView):
     pass
 
 
 @extend_schema(tags=["Autenticación JWT"], auth=[], summary="Cerrar sesión (revocar el token de renovación)",
-               description="Agrega el token de renovación a la lista negra: ya no sirve para pedir tokens de acceso nuevos.",
-               responses={200: OpenApiResponse(description="Token de renovación revocado."), 401: ERROR_401})
+    description="Agrega el token de renovación a la lista negra: ya no sirve para pedir tokens de acceso nuevos.",
+    responses={200: OpenApiResponse(description="Token de renovación revocado."), 401: ERROR_401})
 class RevocarTokenView(_ConLimiteDeIntentos, TokenBlacklistView):
     pass
 
@@ -203,7 +208,7 @@ def _serializer_usuario(request):
     description="Administrador: todas las cuentas con correo, último acceso y ficha completa. "
                 "Supervisor y Administrativo: solo nombre, perfil, cargo y delegación del personal activo de su delegación.",
     parameters=[OpenApiParameter("q", OpenApiTypes.STR, description="Busca por usuario o nombre."), *PARAMETROS_PAGINA],
-    responses={200: UsuarioAdminSerializer(many=True), **ERRORES_LECTURA},
+    responses={200: _segun_perfil("UsuarioSegunPerfil", UsuarioAdminSerializer, UsuarioPublicoSerializer, muchos=True), **ERRORES_LECTURA},
 )
 @extend_schema(
     methods=["POST"], tags=["Usuarios"], summary="Crear usuario (solo Administrador)",
@@ -228,7 +233,7 @@ def usuarios_lista(request):
     return Response(UsuarioAdminSerializer(usuario).data, status=status.HTTP_201_CREATED)
 
 
-@extend_schema(methods=["GET"], tags=["Usuarios"], summary="Detalle de un usuario", responses={200: UsuarioAdminSerializer, **ERRORES_DETALLE})
+@extend_schema(methods=["GET"], tags=["Usuarios"], summary="Detalle de un usuario", responses={200: _segun_perfil("UsuarioSegunPerfil", UsuarioAdminSerializer, UsuarioPublicoSerializer), **ERRORES_DETALLE})
 @extend_schema(
     methods=["PUT"], tags=["Usuarios"], summary="Modificar usuario (solo Administrador)",
     description="Si `clave` va vacía se conserva la contraseña actual. Un Administrador no puede quitarse su propio perfil ni desactivarse.",
@@ -318,7 +323,8 @@ PARAMETROS_CARTAS = [
     methods=["GET"], tags=["Cartas"], summary="Listar cartas",
     description="Administrador: todas las delegaciones y todos los campos. Supervisor: su delegación, sin `contacto_remitente` ni `registrada_por`. "
                 "Administrativo: solo las cartas derivadas a él.",
-    parameters=[*PARAMETROS_CARTAS, *PARAMETROS_PAGINA], responses={200: CartaAdminSerializer(many=True), **ERRORES_LECTURA},
+    parameters=[*PARAMETROS_CARTAS, *PARAMETROS_PAGINA],
+    responses={200: _segun_perfil("CartaSegunPerfil", CartaAdminSerializer, CartaUsuarioSerializer, muchos=True), **ERRORES_LECTURA},
 )
 @extend_schema(
     methods=["POST"], tags=["Cartas"], summary="Ingresar carta",
@@ -328,7 +334,7 @@ PARAMETROS_CARTAS = [
         OpenApiExample("Nueva carta", value=EJEMPLO_CARTA, request_only=True),
         OpenApiExample("Carta creada", value={"id": 12, "folio": "OP-2026-0012", **EJEMPLO_CARTA, "estado_texto": "Ingresada", "vencida": False}, response_only=True, status_codes=["201"]),
     ],
-    responses={201: CartaAdminSerializer, **ERRORES_ESCRITURA},
+    responses={201: _segun_perfil("CartaSegunPerfil", CartaAdminSerializer, CartaUsuarioSerializer), **ERRORES_ESCRITURA},
 )
 @api_view(["GET", "POST"])
 @permission_classes([PermisoCarta])
@@ -344,14 +350,19 @@ def cartas_lista(request):
     return Response(_serializer_carta(request)(carta, context=contexto).data, status=status.HTTP_201_CREATED)
 
 
-@extend_schema(methods=["GET"], tags=["Cartas"], summary="Detalle de una carta", responses={200: CartaAdminSerializer, **ERRORES_DETALLE})
+@extend_schema(methods=["GET"], tags=["Cartas"], summary="Detalle de una carta", responses={200: _segun_perfil("CartaSegunPerfil", CartaAdminSerializer, CartaUsuarioSerializer), **ERRORES_DETALLE})
 @extend_schema(
     methods=["PUT"], tags=["Cartas"], summary="Modificar carta",
-    description="Administrador y Supervisor modifican la carta completa. El Administrativo solo envía `estado` (derivada, en_respuesta, respondida), "
-                "`resolucion`, `respuesta` y `fecha_respuesta` de las cartas derivadas a él.",
-    request=CartaAdminSerializer,
+    description="Administrador y Supervisor modifican la carta completa (`CartaAdmin` o `CartaUsuario`). "
+                "El Administrativo solo envía `estado` (derivada, en_respuesta, respondida), "
+                "`resolucion`, `respuesta` y `fecha_respuesta` (`CartaSeguimiento`) de las cartas derivadas a él.",
+    request=PolymorphicProxySerializer(
+        component_name="CartaModificacion",
+        serializers=[CartaAdminSerializer, CartaUsuarioSerializer, CartaSeguimientoSerializer],
+        resource_type_field_name=None,
+    ),
     examples=[OpenApiExample("Responder", value={**EJEMPLO_CARTA, "estado": "respondida", "respuesta": "Se programó la poda para el 20/11.", "fecha_respuesta": "2026-11-17"}, request_only=True)],
-    responses={200: CartaAdminSerializer, **ERRORES_ESCRITURA},
+    responses={200: _segun_perfil("CartaSegunPerfil", CartaAdminSerializer, CartaUsuarioSerializer), **ERRORES_ESCRITURA},
 )
 @extend_schema(methods=["DELETE"], tags=["Cartas"], summary="Eliminar carta", description="Solo Administrador y Supervisor.", responses={200: MensajeSerializer, **ERRORES_DETALLE})
 @api_view(["GET", "PUT", "DELETE"])
@@ -434,7 +445,8 @@ PARAMETROS_ACTIVIDADES = [
     methods=["GET"], tags=["Actividades"], summary="Consultar actividades",
     description="Actividades de la delegación del usuario (Administrador: todo el municipio) con sus tareas. "
                 "`contacto` y `telefono` de la persona atendida solo aparecen para el Administrador.",
-    parameters=[*PARAMETROS_ACTIVIDADES, *PARAMETROS_PAGINA], responses={200: ActividadAdminSerializer(many=True), **ERRORES_LECTURA},
+    parameters=[*PARAMETROS_ACTIVIDADES, *PARAMETROS_PAGINA],
+    responses={200: _segun_perfil("ActividadSegunPerfil", ActividadAdminSerializer, ActividadUsuarioSerializer, muchos=True), **ERRORES_LECTURA},
 )
 @extend_schema(
     methods=["POST"], tags=["Actividades"], summary="Registrar actividad (transacción)",
@@ -443,7 +455,7 @@ PARAMETROS_ACTIVIDADES = [
                 "Si una regla falla no se guarda nada. Lo registra el Administrativo (para sí mismo) o el Administrador (indicando `funcionario`).",
     request=ActividadEntradaSerializer,
     examples=[OpenApiExample("Actividad con tareas", value=EJEMPLO_ACTIVIDAD, request_only=True)],
-    responses={201: ActividadAdminSerializer, **ERRORES_ESCRITURA},
+    responses={201: _segun_perfil("ActividadSegunPerfil", ActividadAdminSerializer, ActividadUsuarioSerializer), **ERRORES_ESCRITURA},
 )
 @api_view(["GET", "POST"])
 @permission_classes([PermisoActividad])
@@ -464,16 +476,16 @@ def actividades_lista(request):
     return Response(_serializer_actividad(request)(Actividad.objects.get(pk=actividad.pk)).data, status=status.HTTP_201_CREATED)
 
 
-@extend_schema(methods=["GET"], tags=["Actividades"], summary="Detalle de una actividad", responses={200: ActividadAdminSerializer, **ERRORES_DETALLE})
+@extend_schema(methods=["GET"], tags=["Actividades"], summary="Detalle de una actividad", responses={200: _segun_perfil("ActividadSegunPerfil", ActividadAdminSerializer, ActividadUsuarioSerializer), **ERRORES_DETALLE})
 @extend_schema(
     methods=["PUT"], tags=["Actividades"], summary="Modificar actividad",
     description="Solo mientras está pendiente de aprobación y su semana laboral sigue abierta. El Administrativo modifica únicamente las suyas.",
-    request=ActividadEdicionSerializer, responses={200: ActividadAdminSerializer, **ERRORES_ESCRITURA},
+    request=ActividadEdicionSerializer, responses={200: _segun_perfil("ActividadSegunPerfil", ActividadAdminSerializer, ActividadUsuarioSerializer), **ERRORES_ESCRITURA},
 )
 @extend_schema(
     methods=["DELETE"], tags=["Actividades"], summary="Anular actividad",
     description="La actividad no se borra: queda **anulada** y su código verificador reservado. No se anula una actividad aprobada ni de una semana cerrada.",
-    responses={200: ActividadAdminSerializer, **ERRORES_ESCRITURA},
+    responses={200: _segun_perfil("ActividadSegunPerfil", ActividadAdminSerializer, ActividadUsuarioSerializer), **ERRORES_ESCRITURA},
 )
 @api_view(["GET", "PUT", "DELETE"])
 @permission_classes([PermisoActividad])
@@ -530,7 +542,7 @@ def tarea_marcar(request, pk, tarea_pk):
     request=RevisionSerializer,
     examples=[OpenApiExample("Aprobar", value={"decision": "aprobar", "observacion": ""}, request_only=True),
               OpenApiExample("Rechazar", value={"decision": "rechazar", "observacion": "Falta la evidencia del taller."}, request_only=True)],
-    responses={200: ActividadAdminSerializer, **ERRORES_ESCRITURA},
+    responses={200: _segun_perfil("ActividadSegunPerfil", ActividadAdminSerializer, ActividadUsuarioSerializer), **ERRORES_ESCRITURA},
 )
 @api_view(["POST"])
 @permission_classes([PermisoRevision])
