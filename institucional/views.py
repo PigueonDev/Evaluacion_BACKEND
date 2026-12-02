@@ -136,6 +136,7 @@ def panel(request):
     contexto = {
         "grupos": grupos,
         "base_datos": db,
+        "db_user": settings.DATABASES["default"].get("USER") or "sgr_user",
         "usa_mysql": usa_mysql,
         "phpmyadmin_bd": _url_phpmyadmin(base, db, "/database/structure"),
         "pagina_activa": "panel",
