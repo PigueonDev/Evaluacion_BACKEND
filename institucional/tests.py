@@ -46,6 +46,9 @@ class AccesoFuncionariosTest(TestCase):
 		self.assertContains(respuesta, "/phpmyadmin/index.php?route=%2Fsql&amp;db=sgr_laserena&amp;table=institucional_delegacion")
 		self.assertContains(respuesta, "route=%2Ftable%2Fchange")
 		self.assertContains(respuesta, "Sedes y delegaciones")
+		self.assertContains(respuesta, "sgr_user")
+		self.assertContains(respuesta, "No uses")
+		self.assertContains(respuesta, "root")
 
 	def test_verificar_acceso_para_nginx(self):
 		url = reverse("institucional:verificar")

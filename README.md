@@ -50,20 +50,32 @@ En la esquina superior derecha de todas las páginas está el botón **Acceso fu
 
 La URL de phpMyAdmin se configura con `PHPMYADMIN_URL` en `.env` (por defecto `/phpmyadmin/`). En EC2, `deploy/nginx.conf` publica phpMyAdmin en `/phpmyadmin/` y usa `auth_request` contra `/acceso/verificar/`: sin sesión staff en Django, Nginx redirige al login.
 
+En Amazon Linux 2 o 2023, desde la carpeta del proyecto:
+
 ```bash
-sudo dnf install -y php php-fpm php-mysqlnd php-mbstring php-xml php-json
-sudo systemctl enable --now php-fpm
-cd /tmp && curl -LO https://www.phpmyadmin.net/downloads/phpMyAdmin-latest-all-languages.tar.gz
-sudo mkdir -p /usr/share/phpmyadmin
-sudo tar xzf phpMyAdmin-latest-all-languages.tar.gz --strip-components=1 -C /usr/share/phpmyadmin
-sudo cp /usr/share/phpmyadmin/config.sample.inc.php /usr/share/phpmyadmin/config.inc.php
-# Edita config.inc.php y define $cfg['blowfish_secret'] con 32 caracteres aleatorios.
-sudo mkdir -p /usr/share/phpmyadmin/tmp && sudo chown -R apache:apache /usr/share/phpmyadmin/tmp
+sudo bash deploy/instalar-phpmyadmin.sh
 sudo cp deploy/nginx.conf /etc/nginx/conf.d/laserena.conf
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-phpMyAdmin seguirá pidiendo el usuario de MariaDB (por ejemplo `sgr_user`), por lo que el acceso queda protegido por dos capas: la sesión de Django y las credenciales de la base de datos.
+El script instala PHP-FPM (en AL2 habilita `php8.2` con `amazon-linux-extras`), descarga phpMyAdmin, deja `AllowRoot = false` y enlaza el socket `/var/run/php-fpm/www.sock` (AL2) a `/run/php-fpm/www.sock` para que Nginx coincida. Sin sesión staff, `/phpmyadmin/` redirige a `/acceso/`.
+
+phpMyAdmin pide el usuario de **MariaDB**, no el de Django:
+
+| Campo | Valor |
+|---|---|
+| Usuario | `sgr_user` (el de `DB_USER` en `.env`) |
+| Contraseña | la de `DB_PASSWORD` en `.env` (tú la definiste; no está en GitHub) |
+
+**No uses `root`.** En Amazon Linux 2 el `root` de MariaDB entra por socket (`sudo mysql`) y phpMyAdmin, que corre como `apache`/`nginx`, no puede reutilizar esa sesión. Si `AllowRoot` quedó en `false`, el login como `root` se rechaza a propósito.
+
+Si `sgr_user` aún no existe, edita la clave en `deploy/crear-base.sql` y ejecuta:
+
+```bash
+sudo mysql < deploy/crear-base.sql
+```
+
+phpMyAdmin queda protegido por dos capas: la sesión staff de Django y las credenciales de MariaDB.
 
 ## Seguridad
 
@@ -122,17 +134,33 @@ El dominio incluye delegaciones, cargos, funcionarios, servicios, ítems de medi
 
 Copia `.env.example` como `.env`. Para MariaDB/MySQL usa `DB_ENGINE=mysql` y completa las credenciales. En local, si no defines `DB_ENGINE`, se usa SQLite.
 
-## Amazon Linux 2023 / EC2
+## Amazon Linux 2 / 2023 (EC2)
+
+Amazon Linux 2 usa `yum` y `amazon-linux-extras`; Amazon Linux 2023 usa `dnf` y el paquete `mariadb105-server`.
 
 ```bash
+# Amazon Linux 2023
 sudo dnf update -y
 sudo dnf install -y python3 python3-pip git mariadb105-server nginx
+
+# Amazon Linux 2
+# sudo yum update -y
+# sudo amazon-linux-extras enable nginx1
+# sudo yum install -y python3 python3-pip git mariadb-server nginx
+
 sudo systemctl enable --now mariadb
 sudo mysql_secure_installation
-mysql -u root -p
 ```
 
-En MariaDB crea una base y un usuario de aplicación, luego configura `.env` con `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_NAME=sgr_laserena`, `DB_USER=sgr_user` y `DB_PASSWORD`.
+`mysql_secure_installation` pide la clave de **root de MariaDB**. Esa clave no está en el repositorio: la eliges tú. Sirve para `sudo mysql` en SSH, no para phpMyAdmin.
+
+Crea la base y el usuario de la aplicación (cambia `CLAVE_DE_LA_BASE` antes):
+
+```bash
+sudo mysql < deploy/crear-base.sql
+```
+
+Luego configura `.env` con `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_NAME=sgr_laserena`, `DB_USER=sgr_user` y la misma `DB_PASSWORD`.
 
 ```bash
 git clone URL_DEL_REPOSITORIO

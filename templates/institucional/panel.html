@@ -10,7 +10,8 @@
         <span class="kpi-icono grande"><svg><use href="#i-database"/></svg></span>
         <div class="flex-grow-1">
             <h2 class="h4 mb-1">phpMyAdmin</h2>
-            <p class="mb-0">Administra directamente la base de datos <code>{{ base_datos }}</code> en MariaDB: agrega nuevas sedes, edita servicios o corrige registros.</p>
+            <p class="mb-2">Administra directamente la base de datos <code>{{ base_datos }}</code> en MariaDB: agrega nuevas sedes, edita servicios o corrige registros.</p>
+            <p class="small mb-0">En el login de phpMyAdmin usa el usuario MariaDB <code>{{ db_user }}</code> y la contraseña de <code>DB_PASSWORD</code> en <code>.env</code>. No uses <code>root</code>: en Amazon Linux 2 root solo entra con <code>sudo mysql</code>, no desde el navegador. Esa clave no es la de Acceso funcionarios.</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
             <a class="btn btn-warning btn-lg" href="{{ phpmyadmin_bd }}" target="_blank" rel="noopener"><svg class="icono"><use href="#i-external"/></svg>Abrir phpMyAdmin</a>
