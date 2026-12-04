@@ -1,0 +1,28 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>02 EVIDENCIAS IA</title>
+<style>
+body{font-family:Georgia,serif;max-width:820px;margin:2rem auto;padding:0 1.5rem;color:#222;line-height:1.5}
+h1{font-size:1.7rem} h2{font-size:1.25rem;border-bottom:1px solid #ddd;padding-bottom:.3rem}
+h3{font-size:1.05rem} code{background:#f4f4f4;padding:.1rem .3rem;font-size:.9em}
+pre{background:#111;color:#f5f5f5;padding:1rem;overflow:auto;font-size:.85rem}
+pre code{background:none;color:inherit} table{border-collapse:collapse;width:100%;font-size:.9rem;margin:1rem 0}
+th,td{border:1px solid #ccc;padding:.4rem .5rem;text-align:left} th{background:#f0f0f0}
+.meta{color:#666;font-size:.9rem} a{color:#8b0000}
+.nav{font-size:.9rem;margin-bottom:1.5rem}
+</style></head><body>
+<p class="nav"><a href="index.html">Índice de documentos</a></p>
+<h1>Evidencias de IA — Evaluación Sumativa 4</h1>
+<p><strong>Materia:</strong> Programación Back End (TI3041)  </p>
+<p><strong>Evaluación:</strong> Sumativa N.° 4  </p>
+<p><strong>Herramienta:</strong> Cursor (modelo Claude). Se pidió revisar la API como auditor de seguridad (OWASP API Security Top 10). Cada recomendación quedó con una prueba automática en <code>api/tests.py</code>.</p>
+<table>
+<tr><th>#</th><th>Prompt (resumen)</th><th>Recomendación</th><th>Aplicación</th><th>Prueba</th></tr>
+<tr><td>1</td><td>¿Qué endpoints quedan públicos?</td><td>Negar por defecto</td><td><code>IsAuthenticated</code>; solo token, schema y Swagger son públicos</td><td><code>test_endpoints_protegidos_exigen_token</code></td></tr>
+<tr><td>2</td><td>Configurar SimpleJWT</td><td>Access corto, refresh con rotación y lista negra</td><td>15 min / 8 h, <code>ROTATE_REFRESH_TOKENS</code>, <code>token_blacklist</code></td><td><code>test_refresh_rota_y_el_anterior_queda_en_lista_negra</code></td></tr>
+<tr><td>3</td><td>¿Qué va dentro del token?</td><td>No incluir correo, RUT ni datos personales</td><td>El token solo agrega <code>perfil</code></td><td><code>test_token_valido_entrega_access_refresh_y_perfil</code></td></tr>
+<tr><td>4</td><td>Evitar fuerza bruta en <code>/api/token/</code></td><td>Límite por IP en Django y Nginx</td><td>10 intentos por minuto</td><td><code>test_limita_los_intentos_de_obtener_token</code></td></tr>
+<tr><td>5</td><td>Proteger datos sensibles por perfil</td><td>Serializers diferenciados; nunca serializar la contraseña</td><td>Serializers Admin / Usuario; Excel y PDF quitan las mismas columnas</td><td><code>test_perfil_usuario_solo_ve_campos_publicos_de_su_delegacion</code></td></tr>
+<tr><td>6</td><td>Evitar IDOR (cambiar el ID)</td><td>Filtrar por ámbito y responder 404</td><td><code>_obtener()</code> busca dentro del ámbito</td><td><code>test_administrativo_no_modifica_actividades_ajenas</code></td></tr>
+<tr><td>7</td><td>Permisos por operación HTTP</td><td>Mapear GET/POST/PUT/DELETE a permisos Django</td><td><code>permiso_modelo()</code></td><td><code>test_perfil_usuario_no_crea_ni_modifica</code></td></tr>
+</table>
+<p class="meta">Programación Back End (TI3041) · INACAP · datos ficticios de demostración</p>
+</body></html>

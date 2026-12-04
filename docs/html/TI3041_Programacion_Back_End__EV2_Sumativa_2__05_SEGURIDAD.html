@@ -1,0 +1,62 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>05 SEGURIDAD</title>
+<style>
+body{font-family:Georgia,serif;max-width:820px;margin:2rem auto;padding:0 1.5rem;color:#222;line-height:1.5}
+h1{font-size:1.7rem} h2{font-size:1.25rem;border-bottom:1px solid #ddd;padding-bottom:.3rem}
+h3{font-size:1.05rem} code{background:#f4f4f4;padding:.1rem .3rem;font-size:.9em}
+pre{background:#111;color:#f5f5f5;padding:1rem;overflow:auto;font-size:.85rem}
+pre code{background:none;color:inherit} table{border-collapse:collapse;width:100%;font-size:.9rem;margin:1rem 0}
+th,td{border:1px solid #ccc;padding:.4rem .5rem;text-align:left} th{background:#f0f0f0}
+.meta{color:#666;font-size:.9rem} a{color:#8b0000}
+.nav{font-size:.9rem;margin-bottom:1.5rem}
+</style></head><body>
+<p class="nav"><a href="index.html">Índice de documentos</a></p>
+<h1>Seguridad del sitio — Evaluación Sumativa 2</h1>
+<p><strong>Materia:</strong> Programación Back End (TI3041)  </p>
+<p><strong>Evaluación:</strong> Sumativa N.° 2 (ampliación de seguridad del MVP)</p>
+<h2>Qué queda público</h2>
+<p>Inicio, autoridades, catálogo de servicios y fichas de trámites.</p>
+<h2>Qué exige sesión de personal (<code>is_staff</code>)</h2>
+<p>Panel SGR, Actividades, Agenda, Administración, Django Admin, phpMyAdmin y cualquier archivo de <code>/media/</code> (evidencias).</p>
+<p>Un visitante que escribe la URL a mano es enviado a <code>/acceso/?next=...</code>. Esos enlaces no aparecen en el menú, el pie ni la portada.</p>
+<h2>Inyección SQL</h2>
+<ul>
+<li>Todas las consultas pasan por el ORM de Django (parámetros, nunca concatenación).</li>
+<li>Los filtros <code>estado</code> y <code>categoria</code> solo aceptan valores de una lista blanca.</li>
+<li>Las búsquedas <code>q</code> se recortan a 100 caracteres.</li>
+<li>MariaDB usa <code>STRICT_TRANS_TABLES</code>.</li>
+<li>Pruebas automáticas envían <code>&#x27; OR &#x27;1&#x27;=&#x27;1</code>, <code>DROP TABLE</code>, <code>UNION SELECT</code> y <code>SLEEP</code> y comprueban que no tienen efecto.</li>
+</ul>
+<h2>Fuerza bruta</h2>
+<ul>
+<li>Tras 5 intentos fallidos por IP y usuario, el login responde 429 durante 15 minutos.</li>
+<li><code>/admin/login/</code> usa la misma vista (no hay puerta trasera).</li>
+<li>Nginx limita <code>/acceso/</code> y <code>/admin/login/</code> a 10 peticiones por minuto por IP.</li>
+</ul>
+<h2>Datos y archivos</h2>
+<ul>
+<li>Las evidencias de <code>/media/</code> solo se entregan al personal. Django autoriza y Nginx sirve el archivo con <code>X-Accel-Redirect</code> desde una ubicación <code>internal</code>.</li>
+<li>Se bloquean rutas con <code>../</code>.</li>
+<li>Solo se aceptan PDF, JPG, PNG y WEBP de hasta 5 MB.</li>
+<li>Las páginas con sesión se envían con <code>Cache-Control: no-store</code>.</li>
+<li>Cookies de sesión y CSRF: <code>HttpOnly</code>, <code>SameSite=Lax</code>, 2 horas, se cierran al cerrar el navegador.</li>
+</ul>
+<h2>Cabeceras</h2>
+<p><code>Content-Security-Policy</code> (solo scripts propios), <code>X-Frame-Options: DENY</code>, <code>nosniff</code>, <code>Referrer-Policy: same-origin</code>, <code>Permissions-Policy</code>.</p>
+<h2>Nginx</h2>
+<ul>
+<li>Oculta su versión (<code>server_tokens off</code>).</li>
+<li>Bloquea <code>.env</code>, <code>.git</code> y otros archivos ocultos.</li>
+<li>Bloquea carpetas internas de phpMyAdmin (<code>setup</code>, <code>libraries</code>, <code>vendor</code>, <code>tmp</code>).</li>
+<li>phpMyAdmin exige sesión staff (<code>auth_request</code>).</li>
+</ul>
+<h2>Contraseñas</h2>
+<p>Mínimo 10 caracteres; no comunes, no solo números, no parecidas al usuario. Con <code>DEBUG=False</code> hace falta un <code>SECRET_KEY</code> propio.</p>
+<h2>Auditoría de acceso</h2>
+<p>Cada login exitoso, fallido y cierre de sesión queda en el log con usuario e IP:</p>
+<pre><code>
+sudo journalctl -u laserena | grep seguridad
+</code></pre>
+<h2>Pendiente en el servidor (no es código)</h2>
+<p>El sitio en HTTP envía las contraseñas sin cifrar. Para HTTPS: dominio (puede ser DuckDNS), puerto 443, <code>certbot --nginx</code> y <code>HTTPS=True</code> en <code>.env</code>. Detalle en el README del repositorio.</p>
+<p class="meta">Programación Back End (TI3041) · INACAP · datos ficticios de demostración</p>
+</body></html>

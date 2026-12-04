@@ -1,0 +1,48 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>02 MATRIZ TRAZABILIDAD</title>
+<style>
+body{font-family:Georgia,serif;max-width:820px;margin:2rem auto;padding:0 1.5rem;color:#222;line-height:1.5}
+h1{font-size:1.7rem} h2{font-size:1.25rem;border-bottom:1px solid #ddd;padding-bottom:.3rem}
+h3{font-size:1.05rem} code{background:#f4f4f4;padding:.1rem .3rem;font-size:.9em}
+pre{background:#111;color:#f5f5f5;padding:1rem;overflow:auto;font-size:.85rem}
+pre code{background:none;color:inherit} table{border-collapse:collapse;width:100%;font-size:.9rem;margin:1rem 0}
+th,td{border:1px solid #ccc;padding:.4rem .5rem;text-align:left} th{background:#f0f0f0}
+.meta{color:#666;font-size:.9rem} a{color:#8b0000}
+.nav{font-size:.9rem;margin-bottom:1.5rem}
+</style></head><body>
+<p class="nav"><a href="index.html">Índice de documentos</a></p>
+<h1>Matriz de trazabilidad — Evaluación Sumativa 2</h1>
+<p><strong>Materia:</strong> Programación Back End (TI3041)  </p>
+<p><strong>Evaluación:</strong> Sumativa N.° 2  </p>
+<p><strong>Proyecto:</strong> SGR Delegaciones Municipales de La Serena</p>
+<p>La matriz relaciona el requerimiento académico, la implementación en código y la forma de verificarlo.</p>
+<table>
+<tr><th>ID</th><th>Requerimiento</th><th>Implementación</th><th>Verificación</th></tr>
+<tr><td>RF-01</td><td>Administración de municipio, delegaciones, cargos, funcionarios y autoridades</td><td>Modelos en <code>institucional/models.py</code>; Django Admin y panel <code>/administracion/</code></td><td>CRUD en Admin o phpMyAdmin; <code>cargar_datos_demo</code> crea las 6 delegaciones</td></tr>
+<tr><td>RF-02</td><td>Catálogo de servicios municipales</td><td><code>servicios.models.Servicio</code>; vistas <code>catalogo</code> y <code>detalle</code></td><td><code>/servicios/</code> con filtro de categoría y búsqueda <code>?q=</code></td></tr>
+<tr><td>RF-03</td><td>Períodos de medición</td><td><code>servicios.models.Periodo</code></td><td>Admin; período demo 2026 abierto</td></tr>
+<tr><td>RF-04</td><td>Ítems y metas</td><td><code>ItemMedicion</code>, <code>Meta</code></td><td>Admin; meta demo ACT-001 objetivo 10</td></tr>
+<tr><td>RF-05</td><td>Registro de actividades con código único</td><td><code>Actividad.codigo_evidencia</code> (UUID)</td><td><code>/servicios/actividades/</code> (solo personal)</td></tr>
+<tr><td>RF-06</td><td>Agenda colectiva de compromisos</td><td><code>Compromiso</code>, <code>HistorialCompromiso</code></td><td><code>/servicios/agenda/</code> (solo personal)</td></tr>
+<tr><td>RF-07</td><td>Evidencias asociadas a actividades</td><td><code>Evidencia</code> con archivo, autor y estado</td><td>Admin; archivos en <code>media/evidencias/</code></td></tr>
+<tr><td>RF-08</td><td>Validación de evidencias</td><td><code>Validacion</code> (aprobada, rechazada, corrección)</td><td>Admin</td></tr>
+<tr><td>RF-09</td><td>Avance aprobado</td><td><code>Meta.avance_aprobado</code> cuenta solo actividades <code>validada</code></td><td>Prueba <code>test_solo_actividad_validada_aporta_al_avance</code></td></tr>
+<tr><td>RF-10</td><td>Porcentaje de cumplimiento con tope</td><td><code>Meta.cumplimiento</code></td><td>Prueba unitaria; Panel SGR</td></tr>
+<tr><td>RF-11</td><td>Resultado ponderado</td><td><code>Meta.resultado_ponderado</code></td><td>Modelo <code>Meta</code></td></tr>
+<tr><td>RF-12</td><td>Semáforo verde / ámbar / rojo</td><td><code>Meta.semaforo()</code></td><td>Tabla de metas en <code>/servicios/dashboard/</code></td></tr>
+<tr><td>RF-13</td><td>Dashboard de indicadores</td><td><code>servicios.views.dashboard</code></td><td>KPIs de funcionarios, actividades y compromisos</td></tr>
+<tr><td>RF-14</td><td>Filtros de actividades, servicios y compromisos</td><td>Querysets ORM + lista blanca de <code>estado</code>/<code>categoria</code></td><td><code>?estado=</code> y <code>?q=</code></td></tr>
+<tr><td>RF-15</td><td>CRUD administrativo</td><td>Django Admin (<code>/admin/</code>) y panel <code>/administracion/</code></td><td>Superusuario creado con <code>createsuperuser</code></td></tr>
+<tr><td>RF-16</td><td>Secretos fuera del repositorio</td><td><code>.env</code> + <code>.env.example</code> + python-dotenv</td><td><code>.env</code> está en <code>.gitignore</code></td></tr>
+<tr><td>RF-17</td><td>Despliegue Amazon Linux EC2</td><td><code>deploy/laserena.service</code>, <code>deploy/nginx.conf</code>, Gunicorn</td><td><code>systemctl status laserena nginx</code></td></tr>
+<tr><td>RF-18</td><td>Base MariaDB/MySQL</td><td><code>DB_ENGINE=mysql</code> en settings</td><td>phpMyAdmin muestra <code>sgr_laserena</code></td></tr>
+<tr><td>RF-19</td><td>Identidad visual Municipalidad de La Serena</td><td><code>templates/base.html</code>, <code>static/css/estilos.css</code></td><td>Portada con Faro, barra negra y encabezado rojo</td></tr>
+<tr><td>RF-20</td><td>Login de funcionarios</td><td><code>/acceso/</code>, cuentas <code>is_staff</code></td><td>Botón superior derecho; bloqueo a los 5 intentos</td></tr>
+<tr><td>RF-21</td><td>Acceso a phpMyAdmin para sedes y recursos</td><td><code>/phpmyadmin/</code> + <code>auth_request</code> a <code>/acceso/verificar/</code></td><td>Sin sesión redirige al login; con sesión abre las tablas</td></tr>
+<tr><td>RF-22</td><td>Paneles no visibles para visitantes</td><td>Decorador <code>solo_personal</code>; menú condicionado</td><td>Visitante no ve Panel SGR, Actividades, Agenda ni Administración</td></tr>
+<tr><td>RF-23</td><td>Protección contra inyección SQL</td><td>ORM parametrizado, lista blanca, recorte de búsqueda, SQL mode estricto</td><td>Pruebas <code>InyeccionSqlTest</code></td></tr>
+<tr><td>RF-24</td><td>Evidencias no públicas</td><td>Vista <code>archivo_protegido</code> + <code>X-Accel-Redirect</code></td><td><code>/media/...</code> exige login; <code>/media-protegida/</code> es interno</td></tr>
+</table>
+<h2>Tablas MariaDB relevantes</h2>
+<p><code>institucional_municipio</code>, <code>institucional_delegacion</code>, <code>institucional_cargo</code>, <code>institucional_funcionario</code>, <code>institucional_autoridad</code>, <code>servicios_servicio</code>, <code>servicios_itemmedicion</code>, <code>servicios_periodo</code>, <code>servicios_meta</code>, <code>servicios_actividad</code>, <code>servicios_evidencia</code>, <code>servicios_validacion</code>, <code>servicios_compromiso</code>, <code>servicios_historialcompromiso</code>, <code>servicios_auditoria</code>.</p>
+<p class="meta">Programación Back End (TI3041) · INACAP · datos ficticios de demostración</p>
+</body></html>

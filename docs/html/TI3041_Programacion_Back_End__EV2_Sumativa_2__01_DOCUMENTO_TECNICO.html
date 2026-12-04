@@ -1,0 +1,199 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>01 DOCUMENTO TECNICO</title>
+<style>
+body{font-family:Georgia,serif;max-width:820px;margin:2rem auto;padding:0 1.5rem;color:#222;line-height:1.5}
+h1{font-size:1.7rem} h2{font-size:1.25rem;border-bottom:1px solid #ddd;padding-bottom:.3rem}
+h3{font-size:1.05rem} code{background:#f4f4f4;padding:.1rem .3rem;font-size:.9em}
+pre{background:#111;color:#f5f5f5;padding:1rem;overflow:auto;font-size:.85rem}
+pre code{background:none;color:inherit} table{border-collapse:collapse;width:100%;font-size:.9rem;margin:1rem 0}
+th,td{border:1px solid #ccc;padding:.4rem .5rem;text-align:left} th{background:#f0f0f0}
+.meta{color:#666;font-size:.9rem} a{color:#8b0000}
+.nav{font-size:.9rem;margin-bottom:1.5rem}
+</style></head><body>
+<p class="nav"><a href="index.html">Índice de documentos</a></p>
+<h1>Documento técnico — Evaluación Sumativa 2</h1>
+<p><strong>Materia:</strong> Programación Back End (TI3041)  </p>
+<p><strong>Institución:</strong> INACAP  </p>
+<p><strong>Proyecto:</strong> Evolución del sitio de la Ilustre Municipalidad de La Serena  </p>
+<p><strong>Evaluación:</strong> Sumativa N.° 2  </p>
+<p><strong>Período:</strong> Primavera 2026  </p>
+<p><strong>Estudiante:</strong> Cristhopher Rubio  </p>
+<p><strong>Profesor:</strong> Alex Diaz  </p>
+<p><strong>Fecha del documento original:</strong> 29-09-2026  </p>
+<p><strong>Actualización:</strong> 04-12-2026 (rediseño, login de funcionarios, phpMyAdmin y seguridad)</p>
+<p>Este documento utiliza exclusivamente datos ficticios de demostración. Las capturas reales de AWS, GitHub, MariaDB/phpMyAdmin y la ejecución final deben agregarse antes de entregar.</p>
+<hr>
+<h2>1. Descripción del proyecto</h2>
+<h3>1.1 Objetivo</h3>
+<p>Desarrollar una aplicación web para centralizar el registro, seguimiento, validación y medición de actividades realizadas por funcionarios de las Delegaciones Municipales de La Serena.</p>
+<p>El sistema permite registrar actividades y compromisos territoriales, asociar evidencias, validar resultados y consultar indicadores de gestión por funcionario, período y delegación.</p>
+<h3>1.2 Temática elegida</h3>
+<p>La temática corresponde a la gestión territorial de las Delegaciones Municipales de La Serena. Estas unidades acercan los servicios municipales a los territorios, canalizan solicitudes, coordinan respuestas y permiten realizar seguimiento de compromisos con la comunidad.</p>
+<p>Delegaciones ficticias de demostración:</p>
+<ul>
+<li>Avenida del Mar</li>
+<li>Centro</li>
+<li>La Antena</li>
+<li>Las Compañías</li>
+<li>La Pampa</li>
+<li>Rural</li>
+</ul>
+<h3>1.3 Funcionalidades implementadas</h3>
+<ul>
+<li>Administración de municipios, delegaciones, cargos, funcionarios y autoridades.</li>
+<li>Catálogo de servicios municipales.</li>
+<li>Configuración de períodos de medición.</li>
+<li>Configuración de ítems y metas.</li>
+<li>Registro de actividades con código único de evidencia.</li>
+<li>Registro de compromisos en agenda colectiva.</li>
+<li>Asociación de evidencias a actividades (PDF, JPG, PNG, WEBP, máximo 5 MB).</li>
+<li>Validación de evidencias mediante aprobación, rechazo o solicitud de corrección.</li>
+<li>Cálculo de avance aprobado, porcentaje de cumplimiento y resultado ponderado.</li>
+<li>Clasificación mediante semáforo verde, ámbar y rojo.</li>
+<li>Dashboard de indicadores (Panel SGR).</li>
+<li>Filtros y búsqueda en actividades, servicios y compromisos.</li>
+<li>Identidad visual de la Municipalidad de La Serena (barra negra, encabezado rojo, Faro, accesos rápidos).</li>
+<li>Login <strong>Acceso funcionarios</strong> (<code>/acceso/</code>) con panel <code>/administracion/</code> y enlaces a phpMyAdmin por tabla.</li>
+<li>phpMyAdmin publicado en <code>/phpmyadmin/</code> y protegido por sesión de personal (Nginx <code>auth_request</code>).</li>
+<li>Paneles SGR, Actividades, Agenda y Administración visibles solo para personal autenticado.</li>
+<li>Variables sensibles configurables mediante <code>.env</code>.</li>
+<li>Preparación de despliegue con Gunicorn y Nginx en Amazon Linux EC2.</li>
+</ul>
+<hr>
+<h2>2. Arquitectura</h2>
+<h3>2.1 Arquitectura lógica</h3>
+<pre><code>
+Navegador web
+    |
+    v
+Nginx (puerto 80)
+    |-- /static/            archivos estáticos
+    |-- /phpmyadmin/        PHP-FPM, solo con sesión staff
+    |-- /media-protegida/   interno (X-Accel-Redirect)
+    v
+Gunicorn → Django (URLs, vistas, ORM)
+    |
+    v
+MariaDB/MySQL en EC2
+    +-- evidencias en media/ (solo personal)
+</code></pre>
+<p>En desarrollo local se utiliza SQLite. En Amazon Linux EC2 se utiliza MariaDB/MySQL, configurable mediante variables de entorno.</p>
+<h3>2.2 Estructura de carpetas</h3>
+<pre><code>
+gestion_municipal_delegacion/
+├── laserena/                 # settings, urls, WSGI, seguridad
+├── institucional/            # municipio, delegación, cargo, funcionario, autoridades
+├── servicios/                # SGR: actividades, metas, evidencias, agenda
+├── templates/
+├── static/
+├── deploy/                   # laserena.service y nginx.conf
+├── docs/                     # documentos académicos (esta carpeta)
+├── manage.py
+├── requirements.txt
+├── .env.example
+└── README.md
+</code></pre>
+<h3>2.3 Aplicaciones</h3>
+<p><strong>institucional:</strong> Municipio, Delegación, Cargo, Funcionario, Autoridad.  </p>
+<p><strong>servicios:</strong> Servicio, Ítem de medición, Período, Meta, Actividad, Evidencia, Validación, Compromiso, Historial, Auditoría.</p>
+<h3>2.4 Base de datos</h3>
+<pre><code>
+DB_ENGINE=mysql
+DB_NAME=sgr_laserena
+DB_USER=sgr_user
+DB_PASSWORD=CLAVE_DE_LA_BASE
+DB_HOST=127.0.0.1
+DB_PORT=3306
+</code></pre>
+<p>Las credenciales no se almacenan en el repositorio. Se cargan desde <code>.env</code> mediante python-dotenv. MariaDB se inicia en modo <code>STRICT_TRANS_TABLES</code>.</p>
+<hr>
+<h2>3. Instalación y ejecución</h2>
+<h3>3.1 Desarrollo local</h3>
+<pre><code>
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python manage.py migrate
+python manage.py cargar_datos_demo
+python manage.py createsuperuser
+python manage.py runserver
+</code></pre>
+<p>Rutas principales:</p>
+<ul>
+<li>http://127.0.0.1:8000/</li>
+<li>http://127.0.0.1:8000/acceso/</li>
+<li>http://127.0.0.1:8000/servicios/dashboard/ (solo personal)</li>
+<li>http://127.0.0.1:8000/admin/</li>
+</ul>
+<h3>3.2 Amazon Linux EC2</h3>
+<p>Ver <a href="04_GUIA_DESPLIEGUE_EC2.md"><code>04_GUIA_DESPLIEGUE_EC2.md</code></a>. Resumen:</p>
+<pre><code>
+sudo dnf install -y python3 python3-pip git mariadb105-server nginx php php-fpm
+git clone URL_DEL_REPOSITORIO /var/www/negocio
+cd /var/www/negocio
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py cargar_datos_demo
+python manage.py createsuperuser
+python manage.py collectstatic --noinput
+sudo cp deploy/laserena.service /etc/systemd/system/laserena.service
+sudo cp deploy/nginx.conf /etc/nginx/conf.d/laserena.conf
+sudo systemctl enable --now laserena nginx php-fpm
+</code></pre>
+<hr>
+<h2>4. Modelos y relaciones</h2>
+<pre><code>
+Delegacion 1 ─── N Funcionario
+Cargo 1 ─── N Funcionario
+Periodo 1 ─── N Meta
+ItemMedicion 1 ─── N Meta
+Funcionario 1 ─── N Actividad
+Actividad 1 ─── N Evidencia
+Evidencia 1 ─── N Validacion
+Delegacion 1 ─── N Compromiso
+Compromiso 1 ─── N HistorialCompromiso
+</code></pre>
+<p>Fórmulas en el modelo <code>Meta</code>:</p>
+<ul>
+<li><strong>Avance aprobado:</strong> cantidad de actividades validadas del ítem (y funcionario o cargo).</li>
+<li><strong>Cumplimiento:</strong> <code>min(avance / objetivo * 100, tope_cumplimiento)</code>.</li>
+<li><strong>Resultado ponderado:</strong> <code>ponderador * cumplimiento / 100</code>.</li>
+<li><strong>Semáforo:</strong> verde si el cumplimiento va al día o adelantado; ámbar si está sobre el umbral; rojo si va atrasado.</li>
+</ul>
+<hr>
+<h2>5. Evidencias requeridas para la entrega presencial</h2>
+<table>
+<tr><th>#</th><th>Evidencia</th><th>Dónde tomarla</th></tr>
+<tr><td>1</td><td>Instancia EC2 activa</td><td>Consola AWS</td></tr>
+<tr><td>2</td><td>Terminal SSH</td><td>Conexión a la instancia</td></tr>
+<tr><td>3</td><td>Aplicación en ejecución</td><td><code>systemctl status laserena nginx</code> y el sitio en el navegador</td></tr>
+<tr><td>4</td><td>Repositorio GitHub</td><td>Código, migraciones, README, <code>.gitignore</code>, historial</td></tr>
+<tr><td>5</td><td>Modelos Django</td><td><code>institucional/models.py</code> y <code>servicios/models.py</code></td></tr>
+<tr><td>6</td><td>Migraciones aplicadas</td><td><code>python manage.py showmigrations</code></td></tr>
+<tr><td>7</td><td>Tablas y registros en phpMyAdmin</td><td><code>/phpmyadmin/</code> autenticado como personal + <code>sgr_user</code></td></tr>
+<tr><td>8</td><td>Django Admin o panel <code>/administracion/</code></td><td>CRUD de entidades</td></tr>
+<tr><td>9</td><td>Pruebas</td><td><code>python manage.py check</code> y <code>python manage.py test</code></td></tr>
+</table>
+<hr>
+<h2>6. Pruebas</h2>
+<p>Comandos:</p>
+<pre><code>
+python manage.py check
+python manage.py test
+python manage.py showmigrations
+</code></pre>
+<p>Resultados esperados:</p>
+<ul>
+<li>System check identified no issues.</li>
+<li>Pruebas de período, meta, avance, login, paneles privados e inyección SQL aprobadas.</li>
+<li>Migraciones institucionales y SGR aplicadas.</li>
+<li>Rutas públicas y paneles de personal disponibles.</li>
+</ul>
+<hr>
+<h2>7. Conclusiones y limitaciones</h2>
+<p>El proyecto evolucionó desde un sitio informativo con archivos JSON hacia una aplicación Django con persistencia relacional, administración de entidades, identidad visual municipal, login de funcionarios, phpMyAdmin protegido y un conjunto de cabeceras y reglas contra inyección SQL, fuerza bruta y acceso no autorizado a evidencias.</p>
+<p>La versión de EV2 cubre el MVP académico de registro, agenda, medición básica, administración y despliegue. El trabajo posterior (EV3 y EV4) amplía roles, transacciones, API REST y JWT.</p>
+<p>Las capturas de AWS, GitHub y phpMyAdmin deben corresponder al ambiente real utilizado durante la revisión presencial.</p>
+<p class="meta">Programación Back End (TI3041) · INACAP · datos ficticios de demostración</p>
+</body></html>

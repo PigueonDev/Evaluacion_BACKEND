@@ -1,0 +1,108 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>04 GUIA DESPLIEGUE EC2</title>
+<style>
+body{font-family:Georgia,serif;max-width:820px;margin:2rem auto;padding:0 1.5rem;color:#222;line-height:1.5}
+h1{font-size:1.7rem} h2{font-size:1.25rem;border-bottom:1px solid #ddd;padding-bottom:.3rem}
+h3{font-size:1.05rem} code{background:#f4f4f4;padding:.1rem .3rem;font-size:.9em}
+pre{background:#111;color:#f5f5f5;padding:1rem;overflow:auto;font-size:.85rem}
+pre code{background:none;color:inherit} table{border-collapse:collapse;width:100%;font-size:.9rem;margin:1rem 0}
+th,td{border:1px solid #ccc;padding:.4rem .5rem;text-align:left} th{background:#f0f0f0}
+.meta{color:#666;font-size:.9rem} a{color:#8b0000}
+.nav{font-size:.9rem;margin-bottom:1.5rem}
+</style></head><body>
+<p class="nav"><a href="index.html">Índice de documentos</a></p>
+<h1>Guía de despliegue en Amazon Linux EC2 — Evaluación Sumativa 2</h1>
+<p><strong>Materia:</strong> Programación Back End (TI3041)  </p>
+<p><strong>Evaluación:</strong> Sumativa N.° 2</p>
+<h2>1. Grupo de seguridad</h2>
+<table>
+<tr><th>Tipo</th><th>Puerto</th><th>Origen</th></tr>
+<tr><td>SSH</td><td>22</td><td>My IP</td></tr>
+<tr><td>HTTP</td><td>80</td><td>0.0.0.0/0</td></tr>
+<tr><td>HTTPS</td><td>443</td><td>0.0.0.0/0 (solo si hay certificado)</td></tr>
+</table>
+<p>No abrir el puerto 3306. MariaDB solo escucha en localhost.</p>
+<h2>2. Actualizar el código en <code>/var/www/negocio</code></h2>
+<pre><code>
+cd /var/www/negocio
+git pull origin main
+source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py collectstatic --noinput
+</code></pre>
+<p>Si <code>git pull</code> se detiene por cambios locales en <code>deploy/nginx.conf</code>:</p>
+<pre><code>
+cp deploy/nginx.conf ~/nginx.conf.respaldo
+git checkout -- deploy/nginx.conf
+git pull origin main
+</code></pre>
+<h2>3. <code>.env</code></h2>
+<pre><code>
+SECRET_KEY=&lt;salida de python3 -c &quot;import secrets; print(secrets.token_urlsafe(50))&quot;&gt;
+DEBUG=False
+ALLOWED_HOSTS=IP_PUBLICA_EC2,localhost
+DB_ENGINE=mysql
+DB_NAME=sgr_laserena
+DB_USER=sgr_user
+DB_PASSWORD=TU_CLAVE
+DB_HOST=127.0.0.1
+DB_PORT=3306
+PHPMYADMIN_URL=/phpmyadmin/
+HTTPS=False
+</code></pre>
+<pre><code>
+chmod 600 /var/www/negocio/.env
+</code></pre>
+<p>Con <code>DEBUG=False</code> el sitio no arranca si <code>SECRET_KEY</code> está vacía o es la de ejemplo.</p>
+<h2>4. phpMyAdmin y PHP-FPM</h2>
+<pre><code>
+sudo dnf install -y php php-fpm php-mysqlnd php-mbstring php-xml php-json
+sudo systemctl enable --now php-fpm
+cd /tmp
+curl -LO https://www.phpmyadmin.net/downloads/phpMyAdmin-latest-all-languages.tar.gz
+sudo mkdir -p /usr/share/phpmyadmin
+sudo tar xzf phpMyAdmin-latest-all-languages.tar.gz --strip-components=1 -C /usr/share/phpmyadmin
+sudo cp /usr/share/phpmyadmin/config.sample.inc.php /usr/share/phpmyadmin/config.inc.php
+CLAVE=$(openssl rand -hex 16)
+sudo sed -i &quot;s|\$cfg\[&#x27;blowfish_secret&#x27;\] = &#x27;&#x27;;|\$cfg[&#x27;blowfish_secret&#x27;] = &#x27;$CLAVE&#x27;;|&quot; /usr/share/phpmyadmin/config.inc.php
+sudo mkdir -p /usr/share/phpmyadmin/tmp
+sudo chown -R apache:apache /usr/share/phpmyadmin/tmp
+</code></pre>
+<p>Permisos de sesión PHP (error “Permission denied /var/lib/php/session”):</p>
+<pre><code>
+PHPUSER=$(ps -o user= -C php-fpm | grep -v root | head -1)
+sudo chown -R root:$PHPUSER /var/lib/php/session
+sudo chmod 770 /var/lib/php/session
+sudo systemctl restart php-fpm
+</code></pre>
+<h2>5. Nginx y Gunicorn</h2>
+<pre><code>
+cd /var/www/negocio
+sudo cp deploy/nginx.conf /etc/nginx/conf.d/laserena.conf
+# Si hay otro .conf antiguo en conf.d que también escucha en el puerto 80, muévelo a un respaldo.
+sudo nginx -t &amp;&amp; sudo systemctl reload nginx
+sudo cp deploy/laserena.service /etc/systemd/system/laserena.service
+sudo systemctl daemon-reload
+sudo systemctl restart laserena
+sudo systemctl status laserena nginx php-fpm
+</code></pre>
+<h2>6. Comprobaciones</h2>
+<pre><code>
+curl -sI http://localhost/ | head -5
+curl -sI http://localhost/phpmyadmin/ | head -5
+# Debe redirigir a /acceso/?next=/phpmyadmin/ si no hay sesión.
+</code></pre>
+<p>En el navegador usa <code>http://</code> (no <code>https://</code>) si todavía no hay certificado. Si Chrome insiste en HTTPS, abre una ventana de incógnito.</p>
+<p>phpMyAdmin pide el usuario de MariaDB (<code>sgr_user</code>), no el usuario de Django.</p>
+<h2>7. Fallos frecuentes</h2>
+<table>
+<tr><th>Síntoma</th><th>Qué hacer</th></tr>
+<tr><td>ERR_CONNECTION_REFUSED</td><td>Probar <code>http://</code>, confirmar la IP pública (<code>curl -s http://checkip.amazonaws.com</code>) y que Nginx escuche en <code>:80</code> (`sudo ss -tlnp \</td><td>grep :80`)</td></tr>
+<tr><td>404 de Django en <code>/phpmyadmin/</code></td><td>Nginx está usando un <code>.conf</code> viejo; dejar solo <code>laserena.conf</code></td></tr>
+<tr><td>502 Bad Gateway</td><td><code>sudo journalctl -u laserena -n 50</code></td></tr>
+<tr><td>phpMyAdmin “session_start Permission denied”</td><td>Paso 4, carpeta <code>/var/lib/php/session</code></td></tr>
+<tr><td>Sitio sin estilos</td><td><code>collectstatic</code> y permisos de <code>/var/www/negocio</code></td></tr>
+<tr><td>400 Bad Request</td><td>Falta la IP en <code>ALLOWED_HOSTS</code></td></tr>
+</table>
+<p class="meta">Programación Back End (TI3041) · INACAP · datos ficticios de demostración</p>
+</body></html>
