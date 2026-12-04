@@ -15,13 +15,22 @@ TERRITORIOS = [
 ]
 
 
-def normalizar_territorio(valor):
+def territorio_por_defecto():
+	from institucional.models import Territorio
+
+	territorio, _ = Territorio.objects.get_or_create(
+		codigo="SIN TERRITORIO", defaults={"nombre": "Sin territorio"},
+	)
+	return territorio.pk
+
+
+def normalizar_territorio(valor, codigos=None):
 	texto = " ".join(str(valor or "").upper().split())
 	from institucional.models import Territorio
 
-	if texto and Territorio.objects.filter(codigo__iexact=texto, activo=True).exists():
-		return texto
-	codigos = {codigo for codigo, _ in TERRITORIOS}
+	if codigos is None:
+		codigos = set(Territorio.objects.values_list("codigo", flat=True))
+	codigos = codigos | {codigo for codigo, _ in TERRITORIOS}
 	return texto if texto in codigos else "SIN TERRITORIO"
 
 
@@ -32,7 +41,10 @@ class OrganizacionComunitaria(models.Model):
 	nombre = models.CharField("nombre", max_length=200)
 	tipo = models.CharField("tipo", max_length=20, choices=TIPOS, default="funcional")
 	domicilio = models.CharField("domicilio legal", max_length=250, blank=True)
-	territorio = models.CharField("territorio o delegación", max_length=40, default="SIN TERRITORIO")
+	territorio = models.ForeignKey(
+		"institucional.Territorio", on_delete=models.PROTECT, related_name="organizaciones",
+		verbose_name="territorio o delegación", default=territorio_por_defecto,
+	)
 	socios_activos = models.PositiveIntegerField("socios activos", null=True, blank=True)
 	fecha_constitucion = models.DateField("fecha de constitución", null=True, blank=True)
 	numero_registro_pj = models.PositiveIntegerField("N° registro personalidad jurídica", null=True, blank=True)
@@ -59,12 +71,7 @@ class OrganizacionComunitaria(models.Model):
 		return self.nombre
 
 	def get_territorio_display(self):
-		from institucional.models import Territorio
-
-		territorio = Territorio.objects.filter(codigo=self.territorio).first()
-		if territorio is not None:
-			return territorio.nombre
-		return dict(TERRITORIOS).get(self.territorio, self.territorio)
+		return self.territorio.nombre
 
 	def clean(self):
 		if self.fecha_constitucion and self.fecha_inscripcion and self.fecha_inscripcion < self.fecha_constitucion:

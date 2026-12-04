@@ -1,0 +1,50 @@
+# Auditoría técnica del SGR de la Municipalidad de La Serena
+
+Fecha de auditoría: 4 de diciembre de 2026  
+Base: `cursor/eva4-integra-swagger-ra-179f` en `92774373e52668dbf6e64a65787ed486af085bb4`  
+Rama de trabajo: `mejoras/auditoria-sgr`
+
+La revisión cubrió las reglas y transacciones de actividades y ausencias, el cálculo de la matriz, los mantenedores de metas y territorios, el importador de organizaciones, la autorización de adjuntos y las dependencias Python. Las pruebas usaron bases descartables y registros sintéticos. El Excel municipal del repositorio quedó fuera de la auditoría de datos. La rama se entrega para revisión técnica sin cambios de infraestructura ni despliegue.
+
+## Hallazgos y correcciones
+
+| Área | Defecto observado | Corrección y criterio |
+| --- | --- | --- |
+| Calendario de la matriz | El avance esperado y los promedios diarios usaban días corridos. | El cálculo usa lunes a viernes y cuenta ambos extremos. El primer día hábil cuenta, el fin de semana mantiene el avance del viernes y el período completo llega al 100 %. Se conserva el porcentaje por objetivo y la ponderación de la matriz. Los feriados quedan fuera de esta regla de calendario. |
+| Ejecución, ingreso y cierre | La semana editable comparaba semanas sin validar que la propia fecha fuera hábil y ya hubiera ocurrido. La edición, revisión, tareas y anulación tenían verificaciones distintas para períodos cerrados. | Se conserva la fecha de ejecución informada y el sello de ingreso del sistema. El ingreso acepta una fecha hábil hasta el día local actual dentro de la semana laboral en curso y del período abierto. Las transacciones comprueban el cierre del registro persistido. Web y API comparten la anulación transaccional con auditoría. |
+| Siete actividades diarias | El alta bloqueaba al funcionario al verificar el cupo. La edición bloqueaba solo la actividad y podía competir por la última plaza al moverla. | Alta y edición toman el mismo bloqueo del funcionario antes de contar. El máximo se mide por funcionario y fecha de ejecución, excluye anuladas y omite la propia fila al editar. La regresión concurrente usa dos conexiones en MariaDB. |
+| Ausencias autorizadas | Se descontaban sábados y domingos. Los redondeos de objetivos sucesivos podían acumularse al revertirlos. El alta y la anulación usaban bloqueos distintos. | Una ausencia vigente reduce el objetivo ajustable según los días laborales disponibles. Se rechazan intervalos sin días hábiles, traslapes y ausencias que consumirían todo el período. Se guarda una base de cálculo para redondear el resultado a dos decimales y restaurarlo al anular. Registro y anulación se serializan por funcionario. |
+| Tope por ítem | Una configuración superior a 120 podía elevar el máximo. | Se aplica el menor entre el límite configurado y 120 %. Se conserva la regla de emergencia con su máximo de 100 %, y el tope total del colaborador mantiene su configuración independiente. |
+| Metas | Faltaban restricciones persistentes para responsables, duplicados y rangos. | La BD exige un cargo o un funcionario, una meta por responsable, ítem y período, un objetivo positivo y ponderadores entre 0 y 100. Se mantiene la precedencia de una meta personal sobre la del cargo. La migración informa conteos de conflictos y se detiene ante datos ambiguos. |
+| Territorios | Las organizaciones guardaban un código de texto y cada fila consultaba el catálogo para mostrar el nombre. | Relación protegida con el catálogo institucional. La migración vincula códigos existentes y conserva los desconocidos como entradas históricas inactivas. Formularios y filtros conservan códigos en la interfaz. Renombrar un territorio conserva el vínculo. |
+| Socios activos y directivas | El importador truncaba valores fraccionarios, admitía cronologías incoherentes y podía sobrescribir una organización ya verificada. | Se validan enteros en rango para socios, personalidad jurídica y directiva. Los valores inválidos se registran como ausentes y se contabilizan los defectos de socios y directivas. Se omiten y contabilizan filas con inscripción anterior a la constitución. Se preservan organizaciones verificadas o inactivas durante la reimportación. |
+| Adjuntos | La descarga directa comprobaba el grupo del usuario sin verificar el ámbito del archivo. | Los accesos operativos exigen ficha activa, permiso y delegación. El perfil administrativo operativo solo puede descargar sus propios respaldos de reconocimiento. Se bloquean rutas no canónicas y enlaces simbólicos, y se emite `Cache-Control: private, no-store`. |
+| Dependencias | La consulta a PyPI con `pip-audit` devolvió 126 avisos en 6 paquetes del entorno inicial, incluido `pip`. El resultado incluye entradas repetidas del catálogo. | La aplicación pasa a Django 5.2 LTS y actualiza Pillow, DRF, SimpleJWT y PyJWT. La comprobación posterior de las dependencias instaladas de la aplicación devolvió cero avisos conocidos en el catálogo consultado. La instalación requiere Python 3.11 o superior. Se verificó con Python 3.12.14. |
+| Rendimiento | El resumen repetía el cómputo de avances y la lista de organizaciones consultaba su territorio por fila. | Reutilización del avance por ítem, agregaciones conjuntas e índices de actividad por funcionario y fecha, y por período, ítem y estado. El cupo comprueba la existencia de una séptima fila. |
+
+## Verificación
+
+- Línea base con Django 4.2.30 y SQLite mediante `python manage.py test`. Las **189 pruebas pasaron** en 50,492 s.
+- La primera ejecución tras el cambio de calendario encontró dos expectativas que dependían de días corridos. Las pruebas ahora verifican 31 días laborables y una meta de 64,33 para el caso anual sintético. El primer intento simultáneo en dos motores compartió la caché de archivos y produjo interferencia en las pruebas de límites de acceso. Las ejecuciones finales usan directorios de caché independientes.
+- Suite final en SQLite: **198 aprobadas y 1 omitida** en 84,994 s. La omitida requiere `SELECT FOR UPDATE`.
+- Suite final en MariaDB 11.4.14: **199 aprobadas** en 93,813 s. En la prueba de dos conexiones, un alta y un traslado compitieron por el séptimo cupo. Solo una operación se confirmó.
+- En ambos motores se ensayó la migración desde un esquema anterior con registros sintéticos. La prevalidación rechazó un duplicado sin borrarlo. Al retirar el duplicado de prueba se conservó la meta válida, el vínculo territorial, el total de socios y el registro de directiva. Se comprobó la restitución de los códigos de texto al revertir.
+- `python manage.py makemigrations --check --dry-run` sin diferencias. `pip check` confirmó que no hay dependencias incompatibles.
+- `python manage.py check --deploy` con configuración HTTPS y clave sintéticas avisó sobre HSTS en subdominios y la lista de precarga. Ambas decisiones dependen del dominio municipal y de la cobertura HTTPS de sus subdominios.
+- MariaDB 11.4.14 advirtió que la restricción condicional existente de unicidad de RUT por delegación en `Vecino` carece de respaldo en ese motor. Las nuevas restricciones de metas usan comprobaciones y unicidad ordinaria.
+
+### Medición de consultas SQL
+
+SQLite en memoria, fixture sintético, `CaptureQueriesContext`. Las cifras son conteos de consultas, sin extrapolar latencias ni capacidad de producción.
+
+| Operación | Base | Rama de auditoría |
+| --- | ---: | ---: |
+| Resumen de un funcionario con tres metas (conteo, tubo y emergencia) | 16 | 9 |
+| Render de territorios para 25 organizaciones, incluida la consulta del listado | 26 | 1 |
+
+## Revisión previa a una promoción
+
+- Conciliar los objetivos de períodos abiertos con ausencias ya registradas bajo días corridos. La migración conserva los importes y la bitácora histórica. El primer recálculo establece la base a partir del objetivo vigente y la disponibilidad laboral. Por eso una anulación histórica puede diferir de la restitución original por días corridos. Si una meta se edita manualmente, el importe ingresado se toma como el nuevo objetivo efectivo.
+- La organización solo tiene un total de socios activos y un número de registro de directiva. Esos campos permiten validar importes y preservar verificaciones. Un padrón individual, cargos, mandatos y vigencias requieren una fuente autorizada y reglas de negocio confirmadas. `Delegacion.territorio` conserva su texto histórico y queda pendiente de una conciliación independiente con el catálogo.
+- Los bloqueos de fila se prueban sobre MariaDB. SQLite sirve para el desarrollo y las regresiones funcionales. Las importaciones internas y escrituras directas por ORM deben usar la transacción de actividades para aplicar el límite diario. Queda pendiente revisar las rutas web que usan el ámbito genérico cuando la cuenta carece de ficha y el acceso a herramientas administrativas externas.
+- Antes de una migración real, comprobar Python y las versiones instaladas, resolver los conflictos que informe la prevalidación de metas y ensayar copias de respaldo y reversión del entorno. El alcance de la auditoría es el repositorio y sus servicios locales de prueba.

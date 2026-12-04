@@ -206,6 +206,46 @@ class SeguridadSitioTest(TestCase):
 			self.assertEqual(respuesta.status_code, 200)
 			self.assertIn("attachment", respuesta["Content-Disposition"])
 
+	def test_descarga_de_adjuntos_respeta_delegacion_y_titularidad(self):
+		from datetime import date
+
+		from oficina.models import Reconocimiento
+		from servicios.models import Actividad, Evidencia, ItemMedicion, Periodo
+
+		cargo = Cargo.objects.create(nombre="Cargo QA")
+		centro = Delegacion.objects.create(nombre="Delegación A", slug="qa-a", territorio="Zona A")
+		norte = Delegacion.objects.create(nombre="Delegación B", slug="qa-b", territorio="Zona B")
+		titular = crear_usuario("titular-qa", GRUPO_ADMINISTRATIVO, centro, cargo)
+		colega = crear_usuario("colega-qa", GRUPO_ADMINISTRATIVO, centro, cargo)
+		otro = crear_usuario("supervisor-b", GRUPO_SUPERVISOR, norte, cargo)
+		sin_ficha = crear_usuario("sin-ficha", GRUPO_SUPERVISOR)
+		fecha = date(2026, 6, 17)
+		periodo = Periodo.objects.create(nombre="QA", fecha_inicio=fecha, fecha_termino=fecha)
+		actividad = Actividad.objects.create(
+			funcionario=titular.perfil_sgr, item=ItemMedicion.objects.create(codigo="QA", nombre="Prueba"),
+			periodo=periodo, fecha=fecha, descripcion="Prueba", accion="Verificar",
+		)
+		evidencia = Evidencia.objects.create(actividad=actividad, autor=titular, archivo="evidencias/acta.pdf")
+		ruta = "reconocimientos/prueba.pdf"
+		os.makedirs(os.path.join(self.directorio, "reconocimientos"))
+		with open(os.path.join(self.directorio, ruta), "wb") as archivo:
+			archivo.write(b"%PDF-1.4 fixture")
+		Reconocimiento.objects.create(
+			tipo="felicitacion", funcionario=titular.perfil_sgr, periodo=periodo,
+			fecha=fecha, registrado_por=self.admin, respaldo=ruta, usuario_nombre="Caso sintético",
+		)
+		with self.settings(MEDIA_ROOT=self.directorio, MEDIA_X_ACCEL=False):
+			for usuario, esperado_evidencia, esperado_respaldo in (
+				(titular, 200, 200), (colega, 200, 404), (otro, 404, 404), (sin_ficha, 404, 404),
+			):
+				with self.subTest(usuario=usuario.username):
+					self.client.force_login(usuario)
+					respuesta = self.client.get(evidencia.archivo.url)
+					self.assertEqual(respuesta.status_code, esperado_evidencia)
+					if esperado_evidencia == 200:
+						self.assertIn("no-store", respuesta["Cache-Control"])
+					self.assertEqual(self.client.get(f"/media/{ruta}").status_code, esperado_respaldo)
+
 	def test_evidencias_bloquean_salto_de_directorio(self):
 		self.client.force_login(self.admin)
 		with self.settings(MEDIA_ROOT=self.directorio, MEDIA_X_ACCEL=False):

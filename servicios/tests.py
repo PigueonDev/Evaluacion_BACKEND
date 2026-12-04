@@ -714,6 +714,38 @@ class TransaccionRegistrarActividadTest(TestCase):
 		self.assertEqual(meta.avance_aprobado, 3)
 		self.assertEqual(meta.cumplimiento, 120)
 
+	def test_configuracion_del_periodo_no_supera_tope_por_item(self):
+		self.periodo.tope_item = 150
+		meta = Meta(periodo=self.periodo, item=self.item, funcionario=self.funcionario, objetivo=1, ponderador=100)
+		self.assertEqual(meta.calcular_cumplimiento(avance=3), 120)
+		self.periodo.tope_item = 110
+		self.assertEqual(meta.calcular_cumplimiento(avance=3), 110)
+
+	def test_mover_actividad_no_supera_cupo_del_dia_destino(self):
+		from .transacciones import actualizar_actividad
+
+		for _ in range(7):
+			self._actividad()
+		fecha_anterior = HOY_PRUEBAS - timedelta(days=1)
+		actividad = self._actividad(fecha=fecha_anterior)
+		actividad.fecha = HOY_PRUEBAS
+		with self.assertRaisesMessage(ValidationError, "máximo diario"):
+			actualizar_actividad(actividad, self.user)
+		actividad.refresh_from_db()
+		self.assertEqual(actividad.fecha, fecha_anterior)
+
+	def test_periodo_cerrado_impide_cambios_de_estado_y_tareas(self):
+		from .transacciones import anular_actividad, marcar_tarea, revisar_actividad
+
+		actividad = self._actividad()
+		Periodo.objects.filter(pk=self.periodo.pk).update(estado="cerrado")
+		with self.assertRaisesMessage(ValidationError, "El período está cerrado"):
+			marcar_tarea(actividad.tareas.first(), True, self.user)
+		with self.assertRaisesMessage(ValidationError, "El período está cerrado"):
+			revisar_actividad(actividad, "rechazar", self.supervisor, "Demo")
+		with self.assertRaisesMessage(ValidationError, "El período está cerrado"):
+			anular_actividad(actividad, self.user)
+
 	def test_maximo_siete_actividades_por_dia(self):
 		for _ in range(7):
 			self._actividad(tareas=("Gestión de sillas",))

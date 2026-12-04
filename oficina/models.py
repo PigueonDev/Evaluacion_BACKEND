@@ -4,6 +4,8 @@ from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.utils import timezone
 
+from servicios.reglas import contar_dias_laborales
+
 from laserena.rut import formatear_rut, normalizar_rut
 
 EDAD_MAXIMA_BENEFICIO = 14
@@ -180,7 +182,7 @@ class Ausencia(models.Model):
 
 	@property
 	def dias(self):
-		return (self.fecha_termino - self.fecha_inicio).days + 1
+		return contar_dias_laborales(self.fecha_inicio, self.fecha_termino)
 
 
 class AjusteMeta(models.Model):

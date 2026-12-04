@@ -9,6 +9,16 @@ MAXIMO_ACTIVIDADES_POR_DIA = 7
 DIAS_HABILES = 5
 
 
+def contar_dias_laborales(desde, hasta):
+	"""Cuenta lunes a viernes en el intervalo inclusivo."""
+	if hasta < desde:
+		return 0
+	semanas, restantes = divmod((hasta - desde).days + 1, 7)
+	return semanas * DIAS_HABILES + sum(
+		(desde.weekday() + dia) % 7 < DIAS_HABILES for dia in range(restantes)
+	)
+
+
 def inicio_semana(fecha):
 	return fecha - timedelta(days=fecha.weekday())
 
@@ -20,7 +30,12 @@ def fin_semana_laboral(fecha):
 def semana_abierta(fecha, hoy=None):
 	"""La semana de `fecha` admite cambios solo de lunes a viernes de esa misma semana."""
 	hoy = hoy or timezone.localdate()
-	return hoy.weekday() < DIAS_HABILES and inicio_semana(fecha) == inicio_semana(hoy)
+	return (
+		fecha <= hoy
+		and fecha.weekday() < DIAS_HABILES
+		and hoy.weekday() < DIAS_HABILES
+		and inicio_semana(fecha) == inicio_semana(hoy)
+	)
 
 
 def validar_fecha_ingreso(fecha, hoy=None):
@@ -44,10 +59,12 @@ def validar_cupo_diario(funcionario, fecha, excluir_pk=None):
 	registradas = Actividad.objects.filter(funcionario=funcionario, fecha=fecha).exclude(estado="anulada")
 	if excluir_pk:
 		registradas = registradas.exclude(pk=excluir_pk)
-	if registradas.count() >= MAXIMO_ACTIVIDADES_POR_DIA:
+	if registradas.order_by()[MAXIMO_ACTIVIDADES_POR_DIA - 1:].exists():
 		raise ValidationError({"fecha": f"Ya registraste {MAXIMO_ACTIVIDADES_POR_DIA} actividades el {fecha:%d/%m/%Y}. Es el máximo diario."})
 
 
 def validar_semana_editable(actividad, hoy=None):
+	if actividad.periodo.estado != "abierto":
+		raise ValidationError("El período está cerrado: la actividad se puede consultar, no modificar.")
 	if not semana_abierta(actividad.fecha, hoy):
 		raise ValidationError("La semana laboral de esta actividad ya cerró: queda bloqueada.")

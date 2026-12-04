@@ -3,12 +3,17 @@ import uuid
 from datetime import datetime
 
 from django.db import models
+from django.db.models import Count, Q
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 
+from .reglas import contar_dias_laborales
+
+
+TOPE_ITEM = 120
 User = get_user_model()
 
 EXTENSIONES_EVIDENCIA = ["jpg", "jpeg", "png", "webp"]
@@ -99,7 +104,7 @@ class Periodo(models.Model):
 	fecha_termino = models.DateField("fecha de término")
 	estado = models.CharField(max_length=20, choices=ESTADOS, default="abierto")
 	tope_cumplimiento = models.DecimalField("tope de cumplimiento", max_digits=5, decimal_places=2, default=150)
-	tope_item = models.DecimalField("tope por ítem", max_digits=5, decimal_places=2, default=120)
+	tope_item = models.DecimalField("tope por ítem", max_digits=5, decimal_places=2, default=TOPE_ITEM)
 	umbral_colectivo = models.DecimalField("umbral colectivo", max_digits=5, decimal_places=2, default=80)
 	umbral_ambar = models.DecimalField("umbral naranjo", max_digits=5, decimal_places=2, default=60)
 	bono_felicitacion = models.DecimalField("puntos por felicitación", max_digits=5, decimal_places=2, default=10)
@@ -112,27 +117,24 @@ class Periodo(models.Model):
 		ordering = ["-fecha_inicio"]
 
 	def clean(self):
-		if self.fecha_termino < self.fecha_inicio:
-			raise ValidationError("La fecha de término no puede ser anterior al inicio.")
+		if self.fecha_inicio and self.fecha_termino:
+			if self.fecha_termino < self.fecha_inicio:
+				raise ValidationError("La fecha de término no puede ser anterior al inicio.")
+			if not self.dias_totales:
+				raise ValidationError("El período debe incluir al menos un día laboral.")
 
 	@property
 	def dias_totales(self):
-		return (self.fecha_termino - self.fecha_inicio).days + 1
+		return contar_dias_laborales(self.fecha_inicio, self.fecha_termino)
 
 	def dias_transcurridos(self, fecha=None):
 		fecha = fecha or timezone.localdate()
-		if fecha < self.fecha_inicio:
-			return 0
-		return min((fecha - self.fecha_inicio).days + 1, self.dias_totales)
+		return contar_dias_laborales(self.fecha_inicio, min(fecha, self.fecha_termino))
 
 	def avance_esperado(self, fecha=None):
 		"""Porcentaje del período transcurrido: el «objetivo al día de hoy» de la hoja SEMAFORO."""
-		fecha = fecha or timezone.localdate()
-		if fecha <= self.fecha_inicio:
-			return 0
-		if fecha >= self.fecha_termino:
-			return 100
-		return self.dias_transcurridos(fecha) / self.dias_totales * 100
+		total = self.dias_totales
+		return self.dias_transcurridos(fecha) / total * 100 if total else 0
 
 	def semaforo(self, cumplimiento, fecha=None):
 		esperado = self.avance_esperado(fecha)
@@ -155,18 +157,28 @@ class Meta(models.Model):
 	cargo = models.ForeignKey("institucional.Cargo", on_delete=models.PROTECT, null=True, blank=True, related_name="metas")
 	funcionario = models.ForeignKey("institucional.Funcionario", on_delete=models.PROTECT, null=True, blank=True, related_name="metas")
 	objetivo = models.DecimalField(max_digits=10, decimal_places=2)
+	objetivo_base_ausencia = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True, editable=False)
 	ponderador = models.DecimalField(max_digits=5, decimal_places=2)
 	version = models.PositiveIntegerField("versión", default=1)
 
 	class Meta:
 		verbose_name = "meta"
 		verbose_name_plural = "metas"
+		constraints = [
+			models.CheckConstraint(check=(
+				Q(cargo__isnull=False, funcionario__isnull=True) | Q(cargo__isnull=True, funcionario__isnull=False)
+			), name="meta_responsable_exclusivo"),
+			models.CheckConstraint(check=Q(objetivo__gt=0), name="meta_objetivo_positivo"),
+			models.CheckConstraint(check=Q(ponderador__gte=0, ponderador__lte=100), name="meta_ponderador_rango"),
+			models.UniqueConstraint(fields=["periodo", "item", "cargo"], name="meta_unica_cargo_item_periodo"),
+			models.UniqueConstraint(fields=["periodo", "item", "funcionario"], name="meta_unica_func_item_periodo"),
+		]
 
 	def clean(self):
-		if self.objetivo <= 0:
-			raise ValidationError("La meta debe ser mayor que cero.")
-		if not self.cargo and not self.funcionario:
-			raise ValidationError("La meta debe asociarse a un cargo o funcionario.")
+		if self.objetivo is not None and self.objetivo <= 0:
+			raise ValidationError({"objetivo": "La meta debe ser mayor que cero."})
+		if bool(self.cargo_id) == bool(self.funcionario_id):
+			raise ValidationError("La meta debe asociarse a un solo cargo o funcionario.")
 
 	def __str__(self):
 		return f"{self.item} - {self.periodo}"
@@ -191,26 +203,30 @@ class Meta(models.Model):
 		"""Avance en la unidad del ítem: actividades aprobadas o, en «tasa_tubo», % de ingresos al tubo realizados."""
 		if self.item.tipo_medicion == "tasa_tubo":
 			compromisos = self.compromisos_del_periodo()
-			total = compromisos.count()
-			return round(compromisos.filter(estado="realizado").count() * 100 / total, 2) if total else 0
+			conteos = compromisos.aggregate(total=Count("pk"), realizados=Count("pk", filter=Q(estado="realizado")))
+			return round(conteos["realizados"] * 100 / conteos["total"], 2) if conteos["total"] else 0
 		actividades = Actividad.objects.puntuables().filter(periodo=self.periodo, item=self.item)
 		return self._filtrar_responsable(actividades, "funcionario").count()
 
 	@property
 	def cumplimiento(self):
+		return self.calcular_cumplimiento()
+
+	def calcular_cumplimiento(self, avance=None):
 		tipo = self.item.tipo_medicion
 		if tipo == "sin_puntaje":
 			return 0
-		avance = self.avance_aprobado
+		avance = self.avance_aprobado if avance is None else avance
+		tope = min(TOPE_ITEM, max(0, float(self.periodo.tope_item)))
 		if tipo == "emergencia":
 			if avance:
-				return 100
+				return min(100, tope)
 			# Una ausencia baja el objetivo bajo 1: la fracción no exigida queda cubierta.
 			exigencia = float(self.objetivo)
 			if exigencia < 1:
-				return min(100, (1 - exigencia) * 100)
+				return min(tope, (1 - exigencia) * 100)
 			return 0
-		return min((avance / float(self.objetivo)) * 100, float(self.periodo.tope_item))
+		return min((avance / float(self.objetivo)) * 100, tope)
 
 	@property
 	def resultado_ponderado(self):
@@ -275,6 +291,10 @@ class Actividad(models.Model):
 		verbose_name_plural = "actividades"
 		ordering = ["-fecha", "-creada_en"]
 		permissions = [("aprobar_actividad", "Puede aprobar o rechazar actividades")]
+		indexes = [
+			models.Index(fields=["funcionario", "fecha"], name="actividad_func_fecha_idx"),
+			models.Index(fields=["periodo", "item", "estado"], name="actividad_periodo_item_idx"),
+		]
 
 	@property
 	def total_tareas(self):

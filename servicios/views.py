@@ -30,7 +30,7 @@ from .personas import buscar_personas
 from .forms import ActividadForm, CasoForm, CompromisoForm, EvidenciaForm, GestionForm, RevisionEvidenciaForm, RevisionForm, TareaFormSet
 from .models import CODIGO_VERIFICADOR, DIAS_COMPROMISO_PROXIMO, MAXIMO_GESTIONES_POR_CASO, Actividad, Caso, Compromiso, Evidencia, Gestion, HistorialCompromiso, ItemMedicion, Meta, Periodo, Servicio, TareaPreparatoria
 from .reglas import MAXIMO_ACTIVIDADES_POR_DIA, fin_semana_laboral, inicio_semana, semana_abierta
-from .transacciones import actualizar_actividad, cargar_evidencia, marcar_tarea, registrar_actividad, revisar_actividad, revisar_evidencia, tareas_desde_formset
+from .transacciones import actualizar_actividad, anular_actividad, cargar_evidencia, marcar_tarea, registrar_actividad, revisar_actividad, revisar_evidencia, tareas_desde_formset
 
 
 def catalogo(request):
@@ -316,16 +316,11 @@ def actividad_anular(request, pk):
     actividad = get_object_or_404(_actividades_ambito(request.user), pk=pk)
     if not _es_propio(request.user, actividad.funcionario_id):
         return render(request, "institucional/denegado.html", status=403)
-    if actividad.estado == "validada":
-        messages.warning(request, "Un registro aprobado no se modifica.")
-        return redirect("servicios:actividad_detalle", pk=actividad.pk)
-    if actividad.periodo.estado != "abierto":
-        messages.warning(request, "No se modifica una actividad de un período cerrado.")
-    elif not semana_abierta(actividad.fecha):
-        messages.warning(request, "La semana laboral de esta actividad ya cerró: queda bloqueada.")
-    elif actividad.estado != "anulada":
-        actividad.estado = "anulada"
-        actividad.save(update_fields=["estado"])
+    try:
+        actividad = anular_actividad(actividad, request.user)
+    except ValidationError as error:
+        messages.warning(request, " ".join(error.messages))
+    else:
         messages.success(request, f"Actividad anulada. El código {actividad.codigo_evidencia} queda reservado y no se reutiliza.")
     return redirect("servicios:actividad_detalle", pk=actividad.pk)
 

@@ -2,6 +2,7 @@
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.utils.text import slugify
 
 from laserena.rut import normalizar_rut
@@ -183,7 +184,7 @@ class MetaFuncionarioForm(forms.Form):
 	funcionario = forms.ModelChoiceField(label="Funcionario", queryset=Funcionario.objects.none())
 	item = forms.ModelChoiceField(label="Ítem", queryset=ItemMedicion.objects.none())
 	objetivo = forms.DecimalField(label="Cantidad exigida", min_value=0.01, max_digits=10, decimal_places=2)
-	ponderador = forms.DecimalField(label="Ponderador (%)", min_value=0, max_digits=5, decimal_places=2)
+	ponderador = forms.DecimalField(label="Ponderador (%)", min_value=0, max_value=100, max_digits=5, decimal_places=2)
 
 	def __init__(self, *args, periodo=None, **kwargs):
 		super().__init__(*args, **kwargs)
@@ -197,17 +198,18 @@ class MetaFuncionarioForm(forms.Form):
 	def clean(self):
 		limpio = super().clean()
 		funcionario = limpio.get("funcionario")
-		item = limpio.get("item")
 		if funcionario and funcionario.cargo.nombre.casefold() == "delegado":
 			self.add_error("funcionario", "El cargo Delegado no contabiliza actividades ni solicitudes. No se le fija una meta de puntaje.")
-		if self.periodo and funcionario and item:
-			existe = Meta.objects.filter(periodo=self.periodo, funcionario=funcionario, item=item)
-			limpio["meta_existente"] = existe.first()
 		return limpio
 
+	@transaction.atomic
 	def save(self):
 		datos = self.cleaned_data
-		meta = datos.get("meta_existente") or Meta(periodo=self.periodo, funcionario=datos["funcionario"], item=datos["item"])
+		funcionario = Funcionario.objects.select_for_update().get(pk=datos["funcionario"].pk)
+		clave = {"periodo": self.periodo, "funcionario": funcionario, "item": datos["item"]}
+		meta = Meta.objects.select_for_update().filter(**clave).first() or Meta(**clave)
+		if meta.objetivo != datos["objetivo"]:
+			meta.objetivo_base_ausencia = None
 		meta.objetivo = datos["objetivo"]
 		meta.ponderador = datos["ponderador"]
 		meta.full_clean()

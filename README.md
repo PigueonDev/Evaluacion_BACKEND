@@ -38,7 +38,7 @@ curl -s http://127.0.0.1:8000/api/cartas/ -H "Authorization: Bearer <access>"
 Integrantes: Cristhopher Rubio y Rodrigo Maximiliano Álvarez Montero.
 
 ## Requisitos
-- Python 3.9 o superior
+- Python 3.11 o superior
 - SQLite para desarrollo local o MariaDB/MySQL para EC2
 
 ## Instalación y ejecución
@@ -171,7 +171,7 @@ echo "\$cfg['LoginCookieValidity'] = 1800;" | sudo tee -a /usr/share/phpmyadmin/
 6. **Actualizaciones:** `sudo dnf upgrade -y` y `pip install -U -r requirements.txt` cada cierto tiempo.
 
 ## Librería externa
-Además de Django se usa **WhiteNoise** para servir archivos estáticos y **Pillow** para generar las imágenes institucionales locales. La API usa **djangorestframework 3.15.2**, **djangorestframework-simplejwt 5.3.1**, **drf-spectacular 0.27.2** (con **drf-spectacular-sidecar**, para servir Swagger sin CDN), **openpyxl** y **reportlab 4.2.5**, versiones compatibles con Python 3.9 y Django 4.2.
+Además de Django se usa **WhiteNoise** para servir archivos estáticos y **Pillow** para generar las imágenes institucionales locales. La API usa **djangorestframework 3.18.3**, **djangorestframework-simplejwt 5.5.1**, **drf-spectacular 0.27.2** (con **drf-spectacular-sidecar**, para servir Swagger sin CDN), **openpyxl** y **reportlab 4.2.5**, versiones compatibles con Python 3.11 o superior y Django 5.2 LTS.
 
 ## Datos y dominio SGR
 

@@ -5,10 +5,13 @@ Cumplimiento total = Σ (ponderador × cumplimiento del ítem)
 acotado entre 0 % y el tope del colaborador (150 %).
 """
 
-from django.db.models import Max
+from datetime import timedelta
+
+from django.db.models import Count, Max
 from django.utils import timezone
 
 from .models import Actividad, Meta
+from .reglas import contar_dias_laborales
 
 
 def metas_vigentes(funcionario, periodo):
@@ -52,13 +55,14 @@ def resumen_funcionario(funcionario, periodo, hoy=None):
 	hoy = hoy or timezone.localdate()
 	filas = []
 	for meta in metas_vigentes(funcionario, periodo):
-		cumplimiento = meta.cumplimiento
+		avance = meta.avance_aprobado
+		cumplimiento = meta.calcular_cumplimiento(avance)
 		filas.append({
 			"meta": meta,
-			"avance": meta.avance_aprobado,
+			"avance": avance,
 			"cumplimiento": cumplimiento,
 			"ponderado": float(meta.ponderador) * cumplimiento / 100,
-			"semaforo": meta.semaforo(hoy),
+			"semaforo": periodo.semaforo(cumplimiento, hoy),
 		})
 	gestion = sum(fila["ponderado"] for fila in filas)
 	felicitaciones, reclamos = _contar_reconocimientos(funcionario, periodo)
@@ -66,9 +70,9 @@ def resumen_funcionario(funcionario, periodo, hoy=None):
 	descuento = reclamos * float(periodo.descuento_reclamo)
 	total = max(0.0, min(gestion + bono - descuento, float(periodo.tope_cumplimiento)))
 	ingresos = Actividad.objects.filter(funcionario=funcionario, periodo=periodo).exclude(estado="anulada")
-	ultimo = ingresos.aggregate(ultimo=Max("fecha"))["ultimo"]
+	conteos = ingresos.aggregate(ultimo=Max("fecha"), cantidad=Count("pk"))
+	ultimo, cantidad = conteos["ultimo"], conteos["cantidad"]
 	transcurridos = periodo.dias_transcurridos(hoy)
-	cantidad = ingresos.count()
 	return {
 		"funcionario": funcionario,
 		"filas": filas,
@@ -83,7 +87,7 @@ def resumen_funcionario(funcionario, periodo, hoy=None):
 		"semaforo": periodo.semaforo(total, hoy) if filas else "sin_metas",
 		"cumple_minimo": total >= float(periodo.umbral_colectivo),
 		"ultimo_ingreso": ultimo,
-		"dias_sin_ingreso": (hoy - ultimo).days if ultimo else None,
+		"dias_sin_ingreso": contar_dias_laborales(ultimo + timedelta(days=1), hoy) if ultimo else None,
 		"ingresos": cantidad,
 		"ingresos_diarios": cantidad / transcurridos if transcurridos else 0,
 		"alerta_rrhh": alerta_rrhh(funcionario, periodo),

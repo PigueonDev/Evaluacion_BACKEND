@@ -29,8 +29,7 @@ from laserena.permisos import (
 from oficina.models import Carta
 from oficina.views import _cartas_visibles
 from servicios.models import Actividad, TareaPreparatoria
-from servicios.reglas import semana_abierta
-from servicios.transacciones import marcar_tarea, revisar_actividad
+from servicios.transacciones import anular_actividad, marcar_tarea, revisar_actividad
 from servicios.views import _actividades_ambito
 
 from .errores import cuerpo_error
@@ -506,14 +505,7 @@ def actividad_detalle(request, pk):
         serializer.save()
         return Response(salida(Actividad.objects.get(pk=pk)).data)
 
-    if not semana_abierta(actividad.fecha):
-        return Response(cuerpo_error(400, "La semana laboral de esta actividad ya cerró: queda bloqueada."), status=status.HTTP_400_BAD_REQUEST)
-    if actividad.estado == "validada":
-        return Response(cuerpo_error(400, "Una actividad aprobada no se anula."), status=status.HTTP_400_BAD_REQUEST)
-    if actividad.estado == "anulada":
-        return Response(cuerpo_error(400, "La actividad ya estaba anulada."), status=status.HTTP_400_BAD_REQUEST)
-    actividad.estado = "anulada"
-    actividad.save(update_fields=["estado"])
+    actividad = anular_actividad(actividad, request.user)
     return Response(salida(actividad).data)
 
 

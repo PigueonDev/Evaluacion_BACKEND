@@ -48,19 +48,40 @@ def registrar_actividad(actividad, tareas, funcionario, usuario, hoy=None):
 
 @transaction.atomic
 def actualizar_actividad(actividad, usuario, hoy=None):
+	funcionario = Funcionario.objects.select_for_update().get(pk=actividad.funcionario_id)
 	anterior = Actividad.objects.select_for_update().get(pk=actividad.pk)
+	if anterior.funcionario_id != funcionario.pk:
+		raise ValidationError("No se puede cambiar el responsable de una actividad.")
+	actividad.funcionario = funcionario
 	validar_semana_editable(anterior, hoy)
 	if anterior.estado == "validada":
 		raise ValidationError("Un registro aprobado no se modifica.")
 	if anterior.estado not in ("pendiente", "antecedentes"):
 		raise ValidationError("Solo se modifica una actividad pendiente o con solicitud de más antecedentes.")
-	if anterior.estado == "antecedentes":
-		actividad.estado = "pendiente"
+	actividad.estado = "pendiente"
+	actividad.revisada_por_id = anterior.revisada_por_id
+	actividad.revisada_en = anterior.revisada_en
+	actividad.observacion_revision = anterior.observacion_revision
 	validar_fecha_ingreso(actividad.fecha, hoy)
 	validar_cupo_diario(actividad.funcionario, actividad.fecha, excluir_pk=actividad.pk)
 	actividad.full_clean()
 	actividad.save()
 	_auditar(usuario, "editar_actividad", actividad, {"fecha": anterior.fecha.isoformat()})
+	return actividad
+
+
+@transaction.atomic
+def anular_actividad(actividad, usuario, hoy=None):
+	actividad = Actividad.objects.select_for_update().get(pk=actividad.pk)
+	validar_semana_editable(actividad, hoy)
+	if actividad.estado == "validada":
+		raise ValidationError("Una actividad aprobada no se anula.")
+	if actividad.estado == "anulada":
+		raise ValidationError("La actividad ya estaba anulada.")
+	anterior = actividad.estado
+	actividad.estado = "anulada"
+	actividad.save(update_fields=["estado"])
+	_auditar(usuario, "anular_actividad", actividad, {"estado": anterior})
 	return actividad
 
 
