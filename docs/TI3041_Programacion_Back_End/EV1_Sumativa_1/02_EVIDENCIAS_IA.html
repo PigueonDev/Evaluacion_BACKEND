@@ -1,0 +1,55 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>02 EVIDENCIAS IA</title>
+<style>
+body{font-family:Georgia,serif;max-width:820px;margin:2rem auto;padding:0 1.5rem;color:#222;line-height:1.5}
+h1{font-size:1.7rem} h2{font-size:1.25rem;border-bottom:1px solid #ddd;padding-bottom:.3rem}
+h3{font-size:1.05rem} code{background:#f4f4f4;padding:.1rem .3rem;font-size:.9em}
+pre{background:#111;color:#f5f5f5;padding:1rem;overflow:auto;font-size:.85rem}
+pre code{background:none;color:inherit} table{border-collapse:collapse;width:100%;font-size:.9rem;margin:1rem 0}
+th,td{border:1px solid #ccc;padding:.4rem .5rem;text-align:left} th{background:#f0f0f0}
+.meta{color:#666;font-size:.9rem} a{color:#8b0000}
+.nav{font-size:.9rem;margin-bottom:1.5rem}
+</style></head><body>
+<p class="nav"><a href="../../INDICE.html">Índice de documentos</a></p>
+<h1>Evidencias de IA — Evaluación Sumativa 1</h1>
+<p><strong>Materia:</strong> Programación Back End (TI3041)  </p>
+<p><strong>Evaluación:</strong> Sumativa N.° 1  </p>
+<p><strong>Herramienta:</strong> Cursor (modelo Grok 4.6)  </p>
+<p><strong>Fecha:</strong> 28 de agosto de 2026</p>
+<h2>Descripción</h2>
+<p>Se desarrolló un sitio web modular con Django para presentar información institucional y de trámites de la Municipalidad de La Serena. El sistema no usa base de datos: las vistas leen archivos JSON, procesan listas con ciclos y condicionales, y envían el resultado a plantillas Bootstrap mediante el contexto.</p>
+<p>El archivo <code>Contexto_Institucional_Municipalidad_La_Serena_2026.pdf</code> descargado correspondía a la página de inicio de sesión de INACAP (ADFS) y no al documento institucional. El contenido se construyó con información pública de la comuna (misión, visión, alcaldesa Daniela Norambuena y ejes 2025-2026).</p>
+<h2>Prompts utilizados</h2>
+<h3>Prompt 1 (solicitud inicial)</h3>
+<p>&gt; necesito hacer un backend y con estas instrucciones de la evaluación sumativa 1; la documentación está ahí; haz un entorno virtual, descarga las librerías y completa todo lo necesario.</p>
+<h3>Prompt 2 (contexto de los PDFs)</h3>
+<p>Se adjuntaron:</p>
+<ul>
+<li><code>Evaluación sumativa 1.pdf</code> (requerimientos oficiales del proyecto Django)</li>
+<li><code>Contexto_Institucional_Municipalidad_La_Serena_2026.pdf</code> (archivo que resultó ser login INACAP)</li>
+</ul>
+<h2>Respuestas obtenidas y cómo se incorporaron</h2>
+<table>
+<tr><th>Apoyo de la IA</th><th>Incorporación en el proyecto</th></tr>
+<tr><td>Arquitectura de dos apps Django y <code>urls.py</code> raíz con <code>include</code></td><td><code>laserena/urls.py</code>, <code>institucional/urls.py</code>, <code>servicios/urls.py</code></td></tr>
+<tr><td>Carga de JSON desde vistas</td><td><code>laserena/json_utils.py</code> y lectura en ambas apps</td></tr>
+<tr><td>Plantilla base con Bootstrap (navbar, header, footer)</td><td><code>templates/base.html</code> + <code>{% extends %}</code> en todas las páginas</td></tr>
+<tr><td>Componentes HTML/Bootstrap (cards, badges, breadcrumb, filtros)</td><td>Inicio, autoridades, catálogo y ficha de servicio</td></tr>
+<tr><td>Bootstrap local (CSS/JS en <code>static/</code>)</td><td>Descarga en <code>generar_estaticos.py</code></td></tr>
+<tr><td>Imágenes locales por app</td><td>Faro/edificio en institucional; atención ciudadana en servicios</td></tr>
+<tr><td>Entorno virtual y dependencias</td><td><code>.venv</code>, <code>requirements.txt</code> (Django, WhiteNoise, Pillow)</td></tr>
+</table>
+<h2>Cumplimiento de requisitos EV1</h2>
+<p>1. Proyecto Django principal: <code>laserena</code>.</p>
+<p>2. Dos aplicaciones: <code>institucional</code> y <code>servicios</code>.</p>
+<p>3. Rutas principales que delegan a cada app.</p>
+<p>4. Cada app tiene <code>urls.py</code> y al menos dos vistas.</p>
+<p>5. Variables, tipos, operadores, funciones, <code>if</code> y <code>for</code> en las vistas.</p>
+<p>6. Librería externa web: WhiteNoise; Pillow para imágenes.</p>
+<p>7. Sin modelos ni uso de ORM; datos 100 % JSON.</p>
+<p>8. Bootstrap almacenado en <code>static/css</code> y <code>static/js</code>.</p>
+<p>9. <code>base.html</code> con navegación, encabezado, pie y <code>{% static %}</code>.</p>
+<p>10. Herencia con <code>{% extends %}</code> y <code>{% block %}</code>.</p>
+<p>11. Navegación global a ambas aplicaciones.</p>
+<p>12. Imágenes locales con <code>{% static %}</code>.</p>
+<p class="meta">Programación Back End (TI3041) · INACAP · datos ficticios de demostración</p>
+</body></html>

@@ -1,0 +1,39 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>01 RESUMEN</title>
+<style>
+body{font-family:Georgia,serif;max-width:820px;margin:2rem auto;padding:0 1.5rem;color:#222;line-height:1.5}
+h1{font-size:1.7rem} h2{font-size:1.25rem;border-bottom:1px solid #ddd;padding-bottom:.3rem}
+h3{font-size:1.05rem} code{background:#f4f4f4;padding:.1rem .3rem;font-size:.9em}
+pre{background:#111;color:#f5f5f5;padding:1rem;overflow:auto;font-size:.85rem}
+pre code{background:none;color:inherit} table{border-collapse:collapse;width:100%;font-size:.9rem;margin:1rem 0}
+th,td{border:1px solid #ccc;padding:.4rem .5rem;text-align:left} th{background:#f0f0f0}
+.meta{color:#666;font-size:.9rem} a{color:#8b0000}
+.nav{font-size:.9rem;margin-bottom:1.5rem}
+</style></head><body>
+<p class="nav"><a href="../../INDICE.html">Índice de documentos</a></p>
+<h1>Evaluación Sumativa 3 — Resumen</h1>
+<p><strong>Materia:</strong> Programación Back End (TI3041)  </p>
+<p><strong>Evaluación:</strong> Sumativa N.° 3  </p>
+<p><strong>Proyecto:</strong> SGR con roles, CRUD y transacciones  </p>
+<p><strong>Integrantes:</strong> Cristhopher Rubio y Rodrigo Maximiliano Álvarez Montero</p>
+<p>El código de esta evaluación vive en las ramas <code>cursor/eva-sumativa-3-backend</code> y posteriores. Este documento resume el alcance para la entrega académica.</p>
+<h2>Objetivo</h2>
+<p>Pasar del MVP de EV2 (Django Admin + un único perfil staff) a un sistema con <strong>perfiles</strong>, <strong>mantenedores propios</strong> y <strong>transacciones atómicas</strong>, sin usar Django Admin en la operación diaria.</p>
+<h2>Alcance</h2>
+<ul>
+<li>Autenticación: login, logout, bloqueo tras 5 intentos y vistas protegidas.</li>
+<li>Grupos Django: <code>Administrador</code> (coordinación), <code>Supervisor</code> (delegado) y <code>Administrativo</code> (funcionario).</li>
+<li>Dashboard por perfil en <code>/panel/</code>.</li>
+<li>Mantenedores CRUD (grupo de 2 integrantes): usuarios y grupos, organizaciones comunitarias, cartas de Oficina de Partes y beneficios para niños (RUT chileno, módulo 11).</li>
+<li>Transacción <strong>Registrar actividad</strong> (<code>transaction.atomic</code>): actividad + tareas + auditoría. Tope 120 %, máximo 7 actividades por día, ingreso en los 5 días hábiles de la semana.</li>
+<li>Transacción <strong>Registrar ausencia</strong>: ajuste proporcional de metas y registro del semáforo; se puede anular.</li>
+<li>Recuperación de contraseña por correo con token de un solo uso (SMTP Gmail o respaldo a archivo).</li>
+<li>Importación de la base JJVV (2.709 organizaciones) en estado sin verificar.</li>
+</ul>
+<h2>Cuentas demo (clave <code>Serena-demo-2026</code>)</h2>
+<p><code>admin.demo</code> (Administrador), <code>delegado.demo</code> y <code>consulta.demo</code> (Supervisor), <code>funcionario.demo</code> (Administrativo).</p>
+<h2>Documento complementario</h2>
+<ul>
+<li><a href="02_EVIDENCIAS_IA.md"><code>02_EVIDENCIAS_IA.md</code></a></li>
+</ul>
+<p class="meta">Programación Back End (TI3041) · INACAP · datos ficticios de demostración</p>
+</body></html>

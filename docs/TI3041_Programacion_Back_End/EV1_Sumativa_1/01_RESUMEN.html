@@ -1,0 +1,48 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>01 RESUMEN</title>
+<style>
+body{font-family:Georgia,serif;max-width:820px;margin:2rem auto;padding:0 1.5rem;color:#222;line-height:1.5}
+h1{font-size:1.7rem} h2{font-size:1.25rem;border-bottom:1px solid #ddd;padding-bottom:.3rem}
+h3{font-size:1.05rem} code{background:#f4f4f4;padding:.1rem .3rem;font-size:.9em}
+pre{background:#111;color:#f5f5f5;padding:1rem;overflow:auto;font-size:.85rem}
+pre code{background:none;color:inherit} table{border-collapse:collapse;width:100%;font-size:.9rem;margin:1rem 0}
+th,td{border:1px solid #ccc;padding:.4rem .5rem;text-align:left} th{background:#f0f0f0}
+.meta{color:#666;font-size:.9rem} a{color:#8b0000}
+.nav{font-size:.9rem;margin-bottom:1.5rem}
+</style></head><body>
+<p class="nav"><a href="../../INDICE.html">Índice de documentos</a></p>
+<h1>Evaluación Sumativa 1 — Resumen</h1>
+<p><strong>Materia:</strong> Programación Back End (TI3041)  </p>
+<p><strong>Evaluación:</strong> Sumativa N.° 1  </p>
+<p><strong>Proyecto:</strong> Sitio informativo de la Ilustre Municipalidad de La Serena  </p>
+<p><strong>Estudiante:</strong> Cristhopher Rubio  </p>
+<p><strong>Fecha de referencia:</strong> 28-08-2026</p>
+<h2>Objetivo</h2>
+<p>Construir un sitio web Django modular que presente información institucional y un catálogo de trámites, <strong>sin base de datos</strong>. Las vistas leen archivos JSON, recorren listas con ciclos y condicionales, y envían el resultado a plantillas Bootstrap.</p>
+<h2>Alcance implementado</h2>
+<ul>
+<li>Proyecto Django <code>laserena</code> con dos aplicaciones: <code>institucional</code> y <code>servicios</code>.</li>
+<li>Rutas raíz que delegan a cada app (<code>include</code>).</li>
+<li>Cada app tiene <code>urls.py</code> y al menos dos vistas.</li>
+<li>Datos en <code>institucional/data/institucion.json</code> y <code>servicios/data/servicios.json</code>.</li>
+<li>Plantilla <code>templates/base.html</code> con navbar, encabezado, pie y <code>{% static %}</code>.</li>
+<li>Herencia <code>{% extends %}</code> / <code>{% block %}</code> en todas las páginas.</li>
+<li>Bootstrap 5 almacenado en <code>static/css</code> y <code>static/js</code> (no CDN en producción).</li>
+<li>Imágenes locales (Faro, edificio consistorial, atención ciudadana, escudo).</li>
+<li>Librerías externas: WhiteNoise (estáticos) y Pillow (generación de imágenes de apoyo).</li>
+</ul>
+<h2>Páginas</h2>
+<table>
+<tr><th>Ruta</th><th>Vista</th><th>Contenido</th></tr>
+<tr><td><code>/</code></td><td><code>institucional.views.inicio</code></td><td>Presentación, misión, visión, delegaciones</td></tr>
+<tr><td><code>/autoridades/</code></td><td><code>institucional.views.autoridades</code></td><td>Alcaldía y concejo</td></tr>
+<tr><td><code>/servicios/</code></td><td><code>servicios.views.catalogo</code></td><td>Catálogo filtrable por categoría</td></tr>
+<tr><td><code>/servicios/&lt;slug&gt;/</code></td><td><code>servicios.views.detalle</code></td><td>Ficha de un trámite</td></tr>
+</table>
+<h2>Qué no incluye esta evaluación</h2>
+<p>No hay modelos, migraciones ni ORM. El contenido se lee en las vistas y se envía al template por contexto. La persistencia relacional, el panel SGR, phpMyAdmin y el despliegue en EC2 corresponden a la <strong>Evaluación Sumativa 2</strong>.</p>
+<h2>Documento complementario</h2>
+<ul>
+<li><a href="02_EVIDENCIAS_IA.md"><code>02_EVIDENCIAS_IA.md</code></a> — prompts, respuestas y cumplimiento de la pauta.</li>
+</ul>
+<p class="meta">Programación Back End (TI3041) · INACAP · datos ficticios de demostración</p>
+</body></html>

@@ -1,0 +1,56 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>03 EVIDENCIAS IA</title>
+<style>
+body{font-family:Georgia,serif;max-width:820px;margin:2rem auto;padding:0 1.5rem;color:#222;line-height:1.5}
+h1{font-size:1.7rem} h2{font-size:1.25rem;border-bottom:1px solid #ddd;padding-bottom:.3rem}
+h3{font-size:1.05rem} code{background:#f4f4f4;padding:.1rem .3rem;font-size:.9em}
+pre{background:#111;color:#f5f5f5;padding:1rem;overflow:auto;font-size:.85rem}
+pre code{background:none;color:inherit} table{border-collapse:collapse;width:100%;font-size:.9rem;margin:1rem 0}
+th,td{border:1px solid #ccc;padding:.4rem .5rem;text-align:left} th{background:#f0f0f0}
+.meta{color:#666;font-size:.9rem} a{color:#8b0000}
+.nav{font-size:.9rem;margin-bottom:1.5rem}
+</style></head><body>
+<p class="nav"><a href="../../INDICE.html">Índice de documentos</a></p>
+<h1>Evidencias de IA — Evaluación Sumativa 2</h1>
+<p><strong>Materia:</strong> Programación Back End (TI3041)  </p>
+<p><strong>Evaluación:</strong> Sumativa N.° 2  </p>
+<p><strong>Herramienta:</strong> Cursor (modelos Grok 4.6 y asistencia posterior)  </p>
+<p><strong>Proyecto:</strong> SGR Delegaciones Municipales de La Serena</p>
+<p>La evidencia general del repositorio está también en <code>EVIDENCIAS_IA.md</code> (raíz). Esta ficha cubre <strong>solo EV2</strong>, incluido el rediseño, el login de funcionarios, phpMyAdmin y la seguridad del sitio.</p>
+<h2>Prompts utilizados</h2>
+<table>
+<tr><th>#</th><th>Prompt (resumen)</th><th>Qué se aplicó</th></tr>
+<tr><td>1</td><td>Transformar el proyecto Django desde JSON hacia modelos ORM</td><td>Apps <code>institucional</code> y <code>servicios</code> con ForeignKey y ManyToManyField</td></tr>
+<tr><td>2</td><td>Diseñar entidades para delegaciones, funcionarios, actividades, metas y evidencias</td><td><code>institucional/models.py</code> y <code>servicios/models.py</code></td></tr>
+<tr><td>3</td><td>Configurar variables de entorno para MySQL/MariaDB</td><td><code>laserena/settings.py</code> + <code>.env.example</code></td></tr>
+<tr><td>4</td><td>Preparar despliegue en Amazon Linux EC2 con Gunicorn y Nginx</td><td><code>deploy/laserena.service</code> y <code>deploy/nginx.conf</code></td></tr>
+<tr><td>5</td><td>Adaptar el diseño a la identidad de la Municipalidad de La Serena</td><td><code>templates/base.html</code>, <code>static/css/estilos.css</code>, portada con Faro</td></tr>
+<tr><td>6</td><td>Agregar un login en una esquina que lleve a phpMyAdmin para modificar sedes y recursos</td><td><code>/acceso/</code>, <code>/administracion/</code>, Nginx <code>auth_request</code></td></tr>
+<tr><td>7</td><td>Ocultar los paneles SGR a los visitantes y proteger el sitio contra inyección SQL y robo de datos</td><td><code>solo_personal</code>, CSP, bloqueo de login, evidencias privadas, rate limit</td></tr>
+</table>
+<h2>Respuestas obtenidas</h2>
+<p>La asistencia de IA propuso:</p>
+<ul>
+<li>Mantener las dos aplicaciones existentes.</li>
+<li>Crear modelos relacionados mediante ForeignKey y ManyToManyField.</li>
+<li>Registrar todos los modelos en Django Admin.</li>
+<li>Utilizar migraciones y consultas ORM.</li>
+<li>Cargar datos ficticios mediante un comando Django.</li>
+<li>Separar secretos mediante <code>.env</code>.</li>
+<li>Preparar archivos systemd y Nginx para Amazon Linux.</li>
+<li>Proteger phpMyAdmin con la sesión de Django, no dejarlo abierto a internet.</li>
+<li>No concatenar SQL: usar ORM, listas blancas y recorte de búsquedas.</li>
+</ul>
+<h2>Aplicación en el desarrollo</h2>
+<p>Las propuestas se aplicaron en:</p>
+<ul>
+<li><code>institucional/models.py</code>, <code>institucional/views.py</code>, <code>institucional/admin.py</code></li>
+<li><code>servicios/models.py</code>, <code>servicios/views.py</code>, <code>servicios/admin.py</code></li>
+<li><code>servicios/management/commands/cargar_datos_demo.py</code></li>
+<li><code>laserena/settings.py</code>, <code>laserena/seguridad.py</code>, <code>laserena/permisos.py</code>, <code>laserena/archivos.py</code></li>
+<li><code>deploy/laserena.service</code>, <code>deploy/nginx.conf</code></li>
+<li><code>templates/</code> (base, acceso, panel, dashboard, catálogo)</li>
+<li><code>docs/TI3041_Programacion_Back_End/EV2_Sumativa_2/</code></li>
+</ul>
+<p>Toda respuesta se revisó. Antes de cada entrega se ejecutó <code>python manage.py check</code> y <code>python manage.py test</code>.</p>
+<p class="meta">Programación Back End (TI3041) · INACAP · datos ficticios de demostración</p>
+</body></html>

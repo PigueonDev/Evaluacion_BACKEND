@@ -160,11 +160,15 @@ sudo systemctl enable --now nginx
 sudo systemctl status laserena nginx
 ```
 
-## Evidencias
+## Documentos académicos
 
-La matriz inicial de trazabilidad está en `docs/MATRIZ_TRAZABILIDAD.md`. Debes complementarla con los commits, pruebas y capturas de tu equipo.
+Los documentos de entrega están separados por materia y evaluación en `docs/`:
 
-No hay modelos ni migraciones: el contenido se lee en las vistas y se envía al template por contexto.
+- Índice: `docs/INDICE.md`
+- Versión para imprimir a PDF: `docs/INDICE.html`
+- Una carpeta por evaluación: `docs/TI3041_Programacion_Back_End/EV1_Sumativa_1/` … `EV4_Sumativa_4/`
+
+La matriz de trazabilidad de la Evaluación Sumativa 2 está en `docs/TI3041_Programacion_Back_End/EV2_Sumativa_2/02_MATRIZ_TRAZABILIDAD.md`. Debes complementarla con las capturas reales de AWS, GitHub y phpMyAdmin.
 
 
 PROFE TUVE QUE CAMBIAR DE IDEA PORQUE LA ORIGINAL ERA UN BLOCKBUSTER TODO ORDINARIO DE HECHO ESTA EL BACKUP AHI GUARDADO XD
