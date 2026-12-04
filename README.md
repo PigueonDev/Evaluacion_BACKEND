@@ -165,8 +165,8 @@ sudo systemctl status laserena nginx
 Los documentos de entrega están separados por materia y evaluación en `docs/`:
 
 - Índice: `docs/INDICE.md`
-- Versión para imprimir a PDF: `docs/html/index.html`
-- TI3041 · EV1 a EV4: `docs/TI3041_Programacion_Back_End/`
+- Versión para imprimir a PDF: `docs/INDICE.html`
+- Una carpeta por evaluación: `docs/TI3041_Programacion_Back_End/EV1_Sumativa_1/` … `EV4_Sumativa_4/`
 
 La matriz de trazabilidad de la Evaluación Sumativa 2 está en `docs/TI3041_Programacion_Back_End/EV2_Sumativa_2/02_MATRIZ_TRAZABILIDAD.md`. Debes complementarla con las capturas reales de AWS, GitHub y phpMyAdmin.
 
