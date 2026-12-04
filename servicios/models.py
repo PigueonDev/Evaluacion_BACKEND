@@ -8,6 +8,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
 from django.contrib.auth import get_user_model
 from django.utils import timezone
+from django.utils.functional import cached_property
 
 
 from .reglas import contar_dias_laborales
@@ -125,11 +126,24 @@ class Periodo(models.Model):
 
 	@property
 	def dias_totales(self):
-		return contar_dias_laborales(self.fecha_inicio, self.fecha_termino)
+		return self.contar_dias_laborales(self.fecha_inicio, self.fecha_termino)
 
 	def dias_transcurridos(self, fecha=None):
 		fecha = fecha or timezone.localdate()
-		return contar_dias_laborales(self.fecha_inicio, min(fecha, self.fecha_termino))
+		return self.contar_dias_laborales(self.fecha_inicio, min(fecha, self.fecha_termino))
+
+	@cached_property
+	def fechas_no_computables(self):
+		if self.pk is None:
+			return frozenset()
+		return frozenset(self.dias_no_computables.values_list("fecha", flat=True))
+
+	def contar_dias_laborales(self, desde, hasta):
+		return contar_dias_laborales(desde, hasta, self.fechas_no_computables)
+
+	@property
+	def calendario_editable(self):
+		return self.estado == "abierto" and not self.actividades.exists() and not self.ausencias.exists()
 
 	def avance_esperado(self, fecha=None):
 		"""Porcentaje del período transcurrido: el «objetivo al día de hoy» de la hoja SEMAFORO."""
@@ -149,6 +163,26 @@ class Periodo(models.Model):
 
 	def __str__(self):
 		return self.nombre
+
+
+class DiaNoComputable(models.Model):
+	TIPOS = [("feriado", "Feriado"), ("jornada_excluida", "Jornada no computable")]
+	periodo = models.ForeignKey(Periodo, on_delete=models.PROTECT, related_name="dias_no_computables")
+	fecha = models.DateField()
+	tipo = models.CharField(max_length=20, choices=TIPOS)
+	motivo = models.CharField(max_length=160)
+
+	class Meta:
+		ordering = ["fecha"]
+		constraints = [models.UniqueConstraint(fields=["periodo", "fecha"], name="dia_no_comp_unico_periodo")]
+
+	def clean(self):
+		if self.periodo_id and self.fecha:
+			if not self.periodo.fecha_inicio <= self.fecha <= self.periodo.fecha_termino:
+				raise ValidationError({"fecha": "La fecha debe pertenecer a este período."})
+			excluidas = self.periodo.fechas_no_computables | {self.fecha}
+			if not contar_dias_laborales(self.periodo.fecha_inicio, self.periodo.fecha_termino, excluidas):
+				raise ValidationError({"fecha": "El período debe conservar al menos un día laboral."})
 
 
 class Meta(models.Model):
@@ -236,7 +270,15 @@ class Meta(models.Model):
 		return self.periodo.semaforo(self.cumplimiento, fecha)
 
 
+CAMPOS_TEMPORALES_INMUTABLES = ("fecha", "periodo_id", "creada_en", "motivo_ingreso_tardio")
+
+
 class ActividadQuerySet(models.QuerySet):
+	def update(self, **kwargs):
+		if kwargs.keys() & {*CAMPOS_TEMPORALES_INMUTABLES, "periodo"}:
+			raise ValidationError("Las fechas y el período de una actividad registrada son inmutables.")
+		return super().update(**kwargs)
+
 	def puntuables(self):
 		"""Aprobado, con tareas hechas, nombre y teléfono, y cuyo funcionario no es el delegado.
 
@@ -266,7 +308,8 @@ class Actividad(models.Model):
 	servicio = models.ForeignKey(Servicio, on_delete=models.PROTECT, null=True, blank=True, related_name="actividades")
 	compromiso = models.ForeignKey("Compromiso", on_delete=models.SET_NULL, null=True, blank=True, related_name="actividades")
 	codigo_verificador = models.CharField("código verificador", max_length=30, unique=True, null=True, blank=True, editable=False)
-	fecha = models.DateField(default=timezone.now)
+	fecha = models.DateField("fecha de ejecución", default=timezone.localdate)
+	motivo_ingreso_tardio = models.CharField(max_length=250, blank=True)
 	descripcion = models.TextField("descripción")
 	accion = models.TextField("acción")
 	contacto = models.CharField(max_length=160, blank=True)
@@ -295,6 +338,10 @@ class Actividad(models.Model):
 			models.Index(fields=["funcionario", "fecha"], name="actividad_func_fecha_idx"),
 			models.Index(fields=["periodo", "item", "estado"], name="actividad_periodo_item_idx"),
 		]
+
+	@property
+	def aprobada_en(self):
+		return self.revisada_en if self.estado == "validada" else None
 
 	@property
 	def total_tareas(self):
@@ -354,9 +401,12 @@ class Actividad(models.Model):
 
 	def save(self, *args, **kwargs):
 		if self.pk:
-			anterior = Actividad.objects.filter(pk=self.pk).values_list("codigo_evidencia", flat=True).first()
-			if anterior and self.codigo_evidencia != anterior:
-				raise ValidationError("El código de evidencia es inmutable y no se reutiliza.")
+			anterior = Actividad.objects.filter(pk=self.pk).values("codigo_evidencia", *CAMPOS_TEMPORALES_INMUTABLES).first()
+			if anterior:
+				if self.codigo_evidencia != anterior["codigo_evidencia"]:
+					raise ValidationError("El código de evidencia es inmutable y no se reutiliza.")
+				if any(getattr(self, campo) != anterior[campo] for campo in CAMPOS_TEMPORALES_INMUTABLES):
+					raise ValidationError("Las fechas, el período y la justificación de ingreso de una actividad registrada son inmutables.")
 		if not self.codigo_verificador and self.funcionario_id and self.periodo_id:
 			self.codigo_verificador = self._siguiente_codigo_verificador()
 		super().save(*args, **kwargs)
@@ -685,7 +735,7 @@ class Gestion(models.Model):
 		if nombre_act and not nombre_caso:
 			Caso.objects.filter(pk=self.caso_id).update(solicitante=nombre_act)
 		elif nombre_caso and not nombre_act:
-			Actividad.objects.filter(pk=self.actividad_id).update(solicitante=nombre_caso)
+			Actividad.objects.filter(pk=self.actividad_id).exclude(estado__in=("validada", "anulada")).update(solicitante=nombre_caso)
 
 	def __str__(self):
 		return f"Gestión {self.numero} de {self.caso.identificacion}"
@@ -803,7 +853,9 @@ class Compromiso(models.Model):
 	solicitante = models.CharField(max_length=160)
 	rut = models.CharField("RUT", max_length=12, blank=True)
 	telefono = models.CharField("teléfono", max_length=30, blank=True)
-	territorio = models.CharField(max_length=160)
+	territorio_catalogo = models.ForeignKey(
+		"institucional.Territorio", on_delete=models.PROTECT, related_name="compromisos", verbose_name="territorio",
+	)
 	area_apoyo = models.ForeignKey("institucional.UnidadMunicipal", on_delete=models.SET_NULL, null=True, blank=True, related_name="compromisos_apoyados", verbose_name="área de apoyo")
 	descripcion = models.TextField("descripción")
 	fecha_comprometida = models.DateField()
@@ -816,6 +868,10 @@ class Compromiso(models.Model):
 		verbose_name = "compromiso"
 		verbose_name_plural = "compromisos"
 		ordering = ["fecha_comprometida", "creado_en"]
+
+	@property
+	def territorio(self):
+		return self.territorio_catalogo.nombre
 
 	@property
 	def vencido(self):
@@ -875,7 +931,9 @@ class Compromiso(models.Model):
 			super().save(update_fields=["codigo"])
 		if not self.pk or not self.solicitante:
 			return
-		Actividad.objects.filter(compromiso_id=self.pk).exclude(solicitante=self.solicitante).update(solicitante=self.solicitante)
+		Actividad.objects.filter(compromiso_id=self.pk).exclude(
+			estado__in=("validada", "anulada"),
+		).exclude(solicitante=self.solicitante).update(solicitante=self.solicitante)
 		Caso.objects.filter(gestiones__actividad__compromiso_id=self.pk).exclude(solicitante=self.solicitante).update(solicitante=self.solicitante)
 		from .personas import recordar_persona
 

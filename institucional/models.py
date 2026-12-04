@@ -1,4 +1,8 @@
+from hashlib import sha256
+
 from django.db import models
+
+from laserena.rut import normalizar_rut
 
 
 class Municipio(models.Model):
@@ -21,7 +25,7 @@ class Municipio(models.Model):
 class Delegacion(models.Model):
 	nombre = models.CharField(max_length=120, unique=True)
 	slug = models.SlugField(max_length=120, unique=True)
-	territorio = models.CharField(max_length=180)
+	territorio = models.ForeignKey("Territorio", on_delete=models.PROTECT, related_name="delegaciones")
 	enfoque = models.TextField()
 	direccion = models.CharField("dirección", max_length=200, blank=True)
 	telefono = models.CharField("teléfono", max_length=30, blank=True)
@@ -117,6 +121,19 @@ class Territorio(models.Model):
 		verbose_name_plural = "territorios"
 		ordering = ["nombre"]
 
+	@classmethod
+	def desde_texto(cls, valor):
+		nombre = " ".join(valor.split()) or "Sin territorio"
+		existente = cls.objects.filter(nombre__iexact=nombre).order_by("pk").first()
+		if existente is not None:
+			return existente
+		existente = cls.objects.filter(codigo__iexact=nombre).order_by("pk").first()
+		if existente is not None:
+			return existente
+		codigo = "SECTOR-" + sha256(nombre.casefold().encode()).hexdigest()[:30].upper()
+		territorio, _ = cls.objects.get_or_create(codigo=codigo, defaults={"nombre": nombre, "activo": False})
+		return territorio
+
 	def __str__(self):
 		return self.nombre
 
@@ -126,7 +143,7 @@ class Vecino(models.Model):
 
 	delegacion = models.ForeignKey(Delegacion, on_delete=models.PROTECT, related_name="vecinos")
 	nombre = models.CharField(max_length=160)
-	rut = models.CharField("RUT", max_length=12, blank=True)
+	rut = models.CharField("RUT", max_length=12, null=True, blank=True)
 	telefono = models.CharField("teléfono", max_length=30, blank=True)
 	correo = models.EmailField(blank=True)
 	direccion = models.CharField("dirección", max_length=200, blank=True)
@@ -137,8 +154,15 @@ class Vecino(models.Model):
 		verbose_name_plural = "vecinos"
 		ordering = ["nombre"]
 		constraints = [
-			models.UniqueConstraint(fields=["delegacion", "rut"], condition=~models.Q(rut=""), name="vecino_rut_unico_por_delegacion"),
+			models.UniqueConstraint(fields=["delegacion", "rut"], name="vecino_rut_unico_por_delegacion"),
+			models.CheckConstraint(condition=~models.Q(rut=""), name="vecino_rut_nulo_o_informado"),
 		]
+
+	def save(self, *args, **kwargs):
+		campos = kwargs.get("update_fields")
+		if campos is None or "rut" in campos:
+			self.rut = normalizar_rut(self.rut) if (self.rut or "").strip() else None
+		return super().save(*args, **kwargs)
 
 	def __str__(self):
 		return self.nombre

@@ -450,7 +450,7 @@ PARAMETROS_ACTIVIDADES = [
 @extend_schema(
     methods=["POST"], tags=["Actividades"], summary="Registrar actividad (transacción)",
     description="Guarda la actividad, sus tareas preparatorias y la auditoría en una sola transacción atómica, que bloquea la ficha del funcionario para que dos registros simultáneos no superen el cupo diario. "
-                "Reglas: día hábil de la semana en curso, sin fechas futuras, máximo 7 actividades por día, período abierto, ítem del cargo. "
+                "Reglas: día computable de la semana en curso, sin fechas futuras, máximo 7 actividades por día, período abierto, ítem del cargo. El ingreso posterior a la ejecución exige una justificación. "
                 "Si una regla falla no se guarda nada. Lo registra el Administrativo (para sí mismo) o el Administrador (indicando `funcionario`).",
     request=ActividadEntradaSerializer,
     examples=[OpenApiExample("Actividad con tareas", value=EJEMPLO_ACTIVIDAD, request_only=True)],

@@ -1,9 +1,10 @@
 from django import forms
+from django.db import transaction
 from django.db.models import Q
 
 from institucional.models import Territorio
 
-from .models import OrganizacionComunitaria
+from .models import OrganizacionComunitaria, conservar_registro_declarado
 
 
 class OrganizacionForm(forms.ModelForm):
@@ -46,3 +47,10 @@ class OrganizacionForm(forms.ModelForm):
 		if repetidas.exists():
 			raise forms.ValidationError("Ya existe una organización con ese nombre.")
 		return nombre
+
+	@transaction.atomic
+	def save(self, commit=True):
+		organizacion = super().save(commit=commit)
+		if commit:
+			conservar_registro_declarado(organizacion)
+		return organizacion

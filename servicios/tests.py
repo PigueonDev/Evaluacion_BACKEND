@@ -11,7 +11,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from institucional.models import Cargo, Delegacion, Funcionario
+from institucional.models import Cargo, Delegacion, Funcionario, Territorio
 from laserena.permisos import GRUPO_ADMINISTRADOR, GRUPO_ADMINISTRATIVO, GRUPO_SUPERVISOR, asignar_grupo
 
 from .models import Actividad, Caso, Compromiso, Gestion, ItemMedicion, Meta, Periodo, Servicio
@@ -38,7 +38,7 @@ class ReglasSgrTest(TestCase):
 		delegacion = Delegacion.objects.create(
 			nombre="Delegación de prueba",
 			slug="delegacion-prueba",
-			territorio="Territorio ficticio",
+			territorio=Territorio.desde_texto("Territorio ficticio"),
 			enfoque="Demostración académica",
 		)
 		cargo = Cargo.objects.create(nombre="Cargo de prueba")
@@ -178,8 +178,8 @@ class MantenedoresCristhopherTest(TestCase):
 		modelo = get_user_model()
 		self.user = con_grupo(modelo.objects.create_user(username="func-centro", password="clave-demo-123"), GRUPO_ADMINISTRATIVO)
 		self.otro = con_grupo(modelo.objects.create_user(username="func-norte", password="clave-demo-123"), GRUPO_ADMINISTRATIVO)
-		self.centro = Delegacion.objects.create(nombre="Centro sprint", slug="centro-sprint", territorio="Centro", enfoque="Demo")
-		self.norte = Delegacion.objects.create(nombre="Norte sprint", slug="norte-sprint", territorio="Norte", enfoque="Demo")
+		self.centro = Delegacion.objects.create(nombre="Centro sprint", slug="centro-sprint", territorio=Territorio.desde_texto("Centro"), enfoque="Demo")
+		self.norte = Delegacion.objects.create(nombre="Norte sprint", slug="norte-sprint", territorio=Territorio.desde_texto("Norte"), enfoque="Demo")
 		self.cargo = Cargo.objects.create(nombre="Gestor sprint")
 		self.funcionario = Funcionario.objects.create(
 			usuario=self.user, identificador="F-C", nombre_completo="Ana Centro", delegacion=self.centro, cargo=self.cargo,
@@ -208,6 +208,7 @@ class MantenedoresCristhopherTest(TestCase):
 	def _datos_actividad(self, **extra):
 		datos = {
 			"fecha": "2026-06-15",
+			"motivo_ingreso_tardio": "Trabajo sintético documentado.",
 			"periodo": str(self.periodo.pk),
 			"item": str(self.item.pk),
 			"descripcion": "Visita territorial de demostración",
@@ -414,7 +415,7 @@ class MantenedoresCristhopherTest(TestCase):
 			self.client.post(reverse("servicios:compromiso_editar", args=[hecho.pk]), datos)
 		Compromiso.objects.create(
 			delegacion=self.norte, responsable=self.ajeno, origen="Externo", solicitante="Ajeno norte",
-			territorio="Norte", descripcion="No debe verse", fecha_comprometida=hoy - timedelta(days=1), estado="pendiente",
+			territorio_catalogo=Territorio.desde_texto("Norte"), descripcion="No debe verse", fecha_comprometida=hoy - timedelta(days=1), estado="pendiente",
 		)
 		self.client.force_login(self.delegado_user)
 		resumen = self.client.get(reverse("servicios:resumen_agenda"))
@@ -518,8 +519,8 @@ class TransaccionRegistrarActividadTest(TestCase):
 	def setUp(self):
 		fijar_hoy(self)
 		modelo = get_user_model()
-		self.centro = Delegacion.objects.create(nombre="Centro tx", slug="centro-tx", territorio="Centro", enfoque="Demo")
-		self.norte = Delegacion.objects.create(nombre="Norte tx", slug="norte-tx", territorio="Norte", enfoque="Demo")
+		self.centro = Delegacion.objects.create(nombre="Centro tx", slug="centro-tx", territorio=Territorio.desde_texto("Centro"), enfoque="Demo")
+		self.norte = Delegacion.objects.create(nombre="Norte tx", slug="norte-tx", territorio=Territorio.desde_texto("Norte"), enfoque="Demo")
 		self.cargo = Cargo.objects.create(nombre="Gestor tx")
 		self.user = con_grupo(modelo.objects.create_user(username="fun-tx", password="x"), GRUPO_ADMINISTRATIVO)
 		self.funcionario = Funcionario.objects.create(usuario=self.user, identificador="TX-1", nombre_completo="Ana Tx", delegacion=self.centro, cargo=self.cargo)
@@ -534,7 +535,7 @@ class TransaccionRegistrarActividadTest(TestCase):
 		from .models import TareaPreparatoria
 		from .transacciones import registrar_actividad
 
-		actividad = Actividad(periodo=self.periodo, item=self.item, fecha=fecha, descripcion="Celebración vecinal", accion="Coordinar", solicitante="Vecino solicitante", telefono="+56 9 1111 2222")
+		actividad = Actividad(periodo=self.periodo, item=self.item, fecha=fecha, motivo_ingreso_tardio="Trabajo sintético documentado.", descripcion="Celebración vecinal", accion="Coordinar", solicitante="Vecino solicitante", telefono="+56 9 1111 2222")
 		return registrar_actividad(actividad, [TareaPreparatoria(tipo="otra", descripcion=texto) for texto in tareas], self.funcionario, self.user)
 
 	def _datos(self, fecha="2026-06-17", **extra):
@@ -625,7 +626,7 @@ class TransaccionRegistrarActividadTest(TestCase):
 		self.client.force_login(self.user)
 		compromiso = Compromiso.objects.create(
 			delegacion=self.centro, responsable=self.funcionario, origen="Vecinal", solicitante="Junta Los Aromos",
-			territorio="Centro", descripcion="Luminaria", fecha_comprometida=HOY_PRUEBAS,
+			territorio_catalogo=Territorio.desde_texto("Centro"), descripcion="Luminaria", fecha_comprometida=HOY_PRUEBAS,
 		)
 		respuesta = self.client.post(
 			reverse("servicios:actividad_nueva"),
@@ -721,7 +722,7 @@ class TransaccionRegistrarActividadTest(TestCase):
 		self.periodo.tope_item = 110
 		self.assertEqual(meta.calcular_cumplimiento(avance=3), 110)
 
-	def test_mover_actividad_no_supera_cupo_del_dia_destino(self):
+	def test_fecha_de_ejecucion_permanece_inmutable(self):
 		from .transacciones import actualizar_actividad
 
 		for _ in range(7):
@@ -729,7 +730,7 @@ class TransaccionRegistrarActividadTest(TestCase):
 		fecha_anterior = HOY_PRUEBAS - timedelta(days=1)
 		actividad = self._actividad(fecha=fecha_anterior)
 		actividad.fecha = HOY_PRUEBAS
-		with self.assertRaisesMessage(ValidationError, "máximo diario"):
+		with self.assertRaisesMessage(ValidationError, "son inmutables"):
 			actualizar_actividad(actividad, self.user)
 		actividad.refresh_from_db()
 		self.assertEqual(actividad.fecha, fecha_anterior)
@@ -824,8 +825,8 @@ class EvidenciasTest(TestCase):
 		ajuste.enable()
 		self.addCleanup(ajuste.disable)
 		modelo = get_user_model()
-		self.centro = Delegacion.objects.create(nombre="Centro ev", slug="centro-ev", territorio="Centro", enfoque="Demo")
-		self.norte = Delegacion.objects.create(nombre="Norte ev", slug="norte-ev", territorio="Norte", enfoque="Demo")
+		self.centro = Delegacion.objects.create(nombre="Centro ev", slug="centro-ev", territorio=Territorio.desde_texto("Centro"), enfoque="Demo")
+		self.norte = Delegacion.objects.create(nombre="Norte ev", slug="norte-ev", territorio=Territorio.desde_texto("Norte"), enfoque="Demo")
 		self.cargo = Cargo.objects.create(nombre="Gestor ev")
 		self.user = con_grupo(modelo.objects.create_user(username="fun-ev", password="x"), GRUPO_ADMINISTRATIVO)
 		self.funcionario = Funcionario.objects.create(usuario=self.user, identificador="EV-1", nombre_completo="Ana Evidencia", delegacion=self.centro, cargo=self.cargo)

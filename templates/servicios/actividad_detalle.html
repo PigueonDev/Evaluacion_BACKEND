@@ -12,7 +12,10 @@
         {% if actividad.codigo_verificador %}<p class="mb-1"><span class="small text-secondary">Código verificador de la matriz</span> <code class="fs-5">{{ actividad.codigo_verificador }}</code></p>{% endif %}
         <p class="codigo-evidencia mb-4">{{ actividad.codigo_evidencia }}</p>
         <dl class="ficha-datos">
-            <div><dt>Fecha</dt><dd>{{ actividad.fecha|date:"d/m/Y" }}</dd></div>
+            <div><dt>Fecha de ejecución</dt><dd>{{ actividad.fecha|date:"d/m/Y" }}</dd></div>
+            <div><dt>Fecha de ingreso</dt><dd>{{ actividad.creada_en|date:"d/m/Y H:i" }}</dd></div>
+            <div><dt>Fecha de aprobación</dt><dd>{{ actividad.aprobada_en|date:"d/m/Y H:i"|default:"Sin fecha de aprobación registrada" }}</dd></div>
+            {% if actividad.motivo_ingreso_tardio %}<div><dt>Justificación de ingreso tardío</dt><dd>{{ actividad.motivo_ingreso_tardio }}</dd></div>{% endif %}
             <div><dt>Período</dt><dd>{{ actividad.periodo.nombre }} ({{ actividad.periodo.get_estado_display }})</dd></div>
             <div><dt>Funcionario</dt><dd>{{ actividad.funcionario.nombre_completo }}</dd></div>
             <div><dt>Delegación</dt><dd>{{ actividad.funcionario.delegacion.nombre }}</dd></div>

@@ -57,8 +57,8 @@ class Actividad1HuecosTest(TestCase):
 		ajuste.enable()
 		self.addCleanup(ajuste.disable)
 		self.admin, _ = _cuenta("admin-act1", GRUPO_ADMINISTRADOR)
-		self.centro = Delegacion.objects.create(nombre="Centro act1", slug="centro-act1", territorio="Centro", enfoque="Demo")
-		self.norte = Delegacion.objects.create(nombre="Norte act1", slug="norte-act1", territorio="La Pampa", enfoque="Demo")
+		self.centro = Delegacion.objects.create(nombre="Centro act1", slug="centro-act1", territorio=Territorio.desde_texto("Centro"), enfoque="Demo")
+		self.norte = Delegacion.objects.create(nombre="Norte act1", slug="norte-act1", territorio=Territorio.desde_texto("La Pampa"), enfoque="Demo")
 		self.cargo = Cargo.objects.create(nombre="Gestor act1", perfil=GRUPO_ADMINISTRATIVO, sigla="GAC")
 		self.cargo_delegado = Cargo.objects.create(nombre="Delegado", perfil=GRUPO_SUPERVISOR, sigla="DEL")
 		self.funcionario_user, self.funcionario = _cuenta("fun-act1", GRUPO_ADMINISTRATIVO, self.centro, self.cargo, "Ana Centro")
@@ -125,16 +125,18 @@ class Actividad1HuecosTest(TestCase):
 		})
 		self.assertRedirects(alta, reverse("institucional:territorios"))
 		territorio = Territorio.objects.get(codigo="COSTA")
-		delegacion = Delegacion.objects.create(nombre="Costa act1", slug="costa-act1", territorio="Borde costero", enfoque="Mar")
+		delegacion = Delegacion.objects.create(nombre="Costa act1", slug="costa-act1", territorio=Territorio.desde_texto("Borde costero"), enfoque="Mar")
 		edicion = self.client.post(reverse("institucional:territorio_editar", args=[territorio.pk]), {
 			"codigo": "COSTA", "nombre": "Borde costero norte", "descripcion": "Frente de mar", "activo": "on",
 		})
 		self.assertRedirects(edicion, reverse("institucional:territorios"))
 		delegacion.refresh_from_db()
-		self.assertEqual(delegacion.territorio, "Borde costero norte")
+		self.assertEqual(delegacion.territorio.nombre, "Borde costero norte")
 		self.assertContains(self.client.get(reverse("institucional:delegacion_crear")), "Borde costero norte")
 		self.client.post(reverse("institucional:territorio_eliminar", args=[territorio.pk]))
-		self.assertFalse(Territorio.objects.filter(pk=territorio.pk).exists())
+		territorio.refresh_from_db()
+		self.assertFalse(territorio.activo)
+		self.assertEqual(delegacion.territorio_id, territorio.pk)
 
 	def test_crud_de_vecinos(self):
 		self._entrar(self.admin)
@@ -284,7 +286,7 @@ class Actividad1HuecosTest(TestCase):
 	def test_todo_el_personal_de_la_delegacion_consulta_el_tubo(self):
 		compromiso = Compromiso.objects.create(
 			delegacion=self.centro, responsable=self.funcionario, origen="Tubo", solicitante="Junta Los Aromos",
-			territorio="Centro", descripcion="Luminaria de la plaza", fecha_comprometida=HOY_PRUEBAS,
+			territorio_catalogo=Territorio.desde_texto("Centro"), descripcion="Luminaria de la plaza", fecha_comprometida=HOY_PRUEBAS,
 		)
 		for usuario in (self.funcionario_user, self.companero_user, self.supervisor_user):
 			self._entrar(usuario)
@@ -323,7 +325,7 @@ class Actividad1HuecosTest(TestCase):
 
 		compromiso = Compromiso.objects.create(
 			delegacion=self.centro, responsable=self.funcionario, origen="Tubo", solicitante="Vecino propio",
-			territorio="Centro", descripcion="Arreglo propio", fecha_comprometida=HOY_PRUEBAS,
+			territorio_catalogo=Territorio.desde_texto("Centro"), descripcion="Arreglo propio", fecha_comprometida=HOY_PRUEBAS,
 		)
 		datos = {
 			"delegacion": str(self.centro.pk), "responsable": str(self.funcionario.pk), "origen": "Tubo",
@@ -356,7 +358,7 @@ class Actividad1HuecosTest(TestCase):
 		for dia in (date(2026, 6, 3), HOY_PRUEBAS):
 			Compromiso.objects.create(
 				delegacion=self.centro, responsable=self.funcionario, origen="Tubo", solicitante=f"Tubo {dia}",
-				territorio="Centro", descripcion="Seguimiento", fecha_comprometida=dia,
+				territorio_catalogo=Territorio.desde_texto("Centro"), descripcion="Seguimiento", fecha_comprometida=dia,
 			)
 		self._entrar(self.admin)
 		for nombre in ("servicios:panel_municipal", "servicios:resumen_matriz", "servicios:resumen_agenda"):
@@ -375,14 +377,14 @@ class Actividad1HuecosTest(TestCase):
 	def test_busqueda_dinamica_del_tubo_por_codigo_rut_o_nombre(self):
 		compromiso = Compromiso(
 			delegacion=self.centro, responsable=self.funcionario, origen="Tubo", solicitante="Rosa Campos",
-			rut="12.345.678-5", telefono="+56 9 1111 2222", territorio="Centro", descripcion="Luminaria",
+			rut="12.345.678-5", telefono="+56 9 1111 2222", territorio_catalogo=Territorio.desde_texto("Centro"), descripcion="Luminaria",
 			fecha_comprometida=HOY_PRUEBAS,
 		)
 		compromiso.full_clean()
 		compromiso.save()
 		Compromiso.objects.create(
 			delegacion=self.centro, responsable=self.companero, origen="Tubo", solicitante="Otra persona",
-			territorio="Centro", descripcion="Otro tema", fecha_comprometida=HOY_PRUEBAS,
+			territorio_catalogo=Territorio.desde_texto("Centro"), descripcion="Otro tema", fecha_comprometida=HOY_PRUEBAS,
 		)
 		self._entrar(self.funcionario_user)
 		for texto in (compromiso.codigo, "12345678", "Rosa Campos"):
@@ -401,11 +403,11 @@ class Actividad1HuecosTest(TestCase):
 	def test_filtro_del_tubo_por_rango_de_fechas(self):
 		Compromiso.objects.create(
 			delegacion=self.centro, responsable=self.funcionario, origen="Tubo", solicitante="Dentro del rango",
-			territorio="Centro", descripcion="Dentro", fecha_comprometida=date(2026, 6, 20),
+			territorio_catalogo=Territorio.desde_texto("Centro"), descripcion="Dentro", fecha_comprometida=date(2026, 6, 20),
 		)
 		Compromiso.objects.create(
 			delegacion=self.centro, responsable=self.funcionario, origen="Tubo", solicitante="Fuera del rango",
-			territorio="Centro", descripcion="Fuera", fecha_comprometida=date(2026, 6, 1),
+			territorio_catalogo=Territorio.desde_texto("Centro"), descripcion="Fuera", fecha_comprometida=date(2026, 6, 1),
 		)
 		self._entrar(self.funcionario_user)
 		pagina = self.client.get(reverse("servicios:agenda"))
@@ -418,7 +420,7 @@ class Actividad1HuecosTest(TestCase):
 	def test_autocompletado_de_nombre_rut_y_telefono(self):
 		compromiso = Compromiso(
 			delegacion=self.centro, responsable=self.funcionario, origen="Tubo", solicitante="Rosa Campos",
-			rut="12.345.678-5", telefono="+56 9 1111 2222", territorio="Centro", descripcion="Luminaria",
+			rut="12.345.678-5", telefono="+56 9 1111 2222", territorio_catalogo=Territorio.desde_texto("Centro"), descripcion="Luminaria",
 			fecha_comprometida=HOY_PRUEBAS,
 		)
 		compromiso.full_clean()
@@ -445,7 +447,7 @@ class Actividad1HuecosTest(TestCase):
 			)
 			Compromiso.objects.create(
 				delegacion=self.centro, responsable=funcionario, origen="Tubo", solicitante="Solicitud",
-				territorio="Centro", descripcion="Ingreso", fecha_comprometida=HOY_PRUEBAS, estado="realizado",
+				territorio_catalogo=Territorio.desde_texto("Centro"), descripcion="Ingreso", fecha_comprometida=HOY_PRUEBAS, estado="realizado",
 			)
 		meta_delegado = Meta.objects.create(periodo=self.periodo, funcionario=self.delegado, item=self.item, objetivo=1, ponderador=10)
 		meta_gestor = Meta.objects.create(periodo=self.periodo, funcionario=self.funcionario, item=self.item, objetivo=1, ponderador=10)

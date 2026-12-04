@@ -5,7 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from institucional.models import Territorio
-from organizaciones.models import OrganizacionComunitaria, normalizar_territorio, territorio_por_defecto
+from organizaciones.models import OrganizacionComunitaria, conservar_registro_declarado, normalizar_territorio, territorio_por_defecto
 
 PALABRAS_JJVV = ("JUNTA DE VECINO", "JUNTA VECINAL", "JJVV", "J.V.", "JJ.VV")
 
@@ -102,11 +102,13 @@ class Command(BaseCommand):
 					archivo_origen=ruta.name[:120], fila_origen=numero, defaults=datos
 				)
 				if creada:
+					conservar_registro_declarado(organizacion)
 					creadas += 1
 				elif organizacion.estado == "sin_verificar":
 					for campo, valor in datos.items():
 						setattr(organizacion, campo, valor)
 					organizacion.save(update_fields=[*datos, "actualizada_en"])
+					conservar_registro_declarado(organizacion)
 					actualizadas += 1
 				else:
 					protegidas += 1

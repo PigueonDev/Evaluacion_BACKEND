@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from institucional.models import Funcionario
 
-from .models import MOTIVO_RECHAZO_MAX, Actividad, Auditoria, Evidencia, TareaPreparatoria, Validacion
+from .models import MOTIVO_RECHAZO_MAX, Actividad, Auditoria, Evidencia, Periodo, TareaPreparatoria, Validacion
 from .reglas import validar_cupo_diario, validar_fecha_ingreso, validar_semana_editable
 
 
@@ -17,7 +17,14 @@ def _auditar(usuario, accion, actividad, anterior=None):
 		entidad="Actividad",
 		identificador=str(actividad.codigo_evidencia),
 		valor_anterior=anterior,
-		valor_nuevo={"estado": actividad.estado, "fecha": actividad.fecha.isoformat(), "tareas": actividad.tareas.count()},
+		valor_nuevo={
+			"estado": actividad.estado, "fecha": actividad.fecha.isoformat(), "periodo": actividad.periodo_id,
+			"creada_en": actividad.creada_en.isoformat(),
+			"revisada_en": actividad.revisada_en.isoformat() if actividad.revisada_en else None,
+			"aprobada_en": actividad.aprobada_en.isoformat() if actividad.aprobada_en else None,
+			"motivo_ingreso_tardio": actividad.motivo_ingreso_tardio,
+			"tareas": actividad.tareas.count(),
+		},
 	)
 
 
@@ -29,12 +36,22 @@ def registrar_actividad(actividad, tareas, funcionario, usuario, hoy=None):
 	"""
 	# Bloquea la fila del funcionario para que dos ingresos simultáneos no superen el cupo diario.
 	funcionario = Funcionario.objects.select_for_update().get(pk=funcionario.pk)
-	validar_fecha_ingreso(actividad.fecha, hoy)
+	actividad.periodo = Periodo.objects.select_for_update().get(pk=actividad.periodo_id)
+	hoy = hoy or timezone.localdate()
+	validar_fecha_ingreso(actividad.fecha, hoy, actividad.periodo.fechas_no_computables)
+	actividad.motivo_ingreso_tardio = (actividad.motivo_ingreso_tardio or "").strip()
+	if actividad.fecha < hoy and not actividad.motivo_ingreso_tardio:
+		raise ValidationError({"motivo_ingreso_tardio": "Justifica el ingreso de un trabajo ya ejecutado en otro día de esta semana."})
+	if actividad.fecha == hoy:
+		actividad.motivo_ingreso_tardio = ""
 	validar_cupo_diario(funcionario, actividad.fecha)
 	if not tareas:
 		raise ValidationError("Agrega al menos una tarea preparatoria.")
 	actividad.funcionario = funcionario
 	actividad.estado = "pendiente"
+	actividad.revisada_por = None
+	actividad.revisada_en = None
+	actividad.observacion_revision = ""
 	actividad.full_clean()
 	actividad.save()
 	for tarea in tareas:
@@ -53,17 +70,21 @@ def actualizar_actividad(actividad, usuario, hoy=None):
 	if anterior.funcionario_id != funcionario.pk:
 		raise ValidationError("No se puede cambiar el responsable de una actividad.")
 	actividad.funcionario = funcionario
+	anterior.periodo = Periodo.objects.select_for_update().get(pk=anterior.periodo_id)
 	validar_semana_editable(anterior, hoy)
 	if anterior.estado == "validada":
 		raise ValidationError("Un registro aprobado no se modifica.")
 	if anterior.estado not in ("pendiente", "antecedentes"):
 		raise ValidationError("Solo se modifica una actividad pendiente o con solicitud de más antecedentes.")
+	if actividad.fecha != anterior.fecha or actividad.periodo_id != anterior.periodo_id:
+		raise ValidationError({"fecha": "La fecha de ejecución y el período son inmutables después del ingreso."})
+	actividad.periodo = anterior.periodo
+	actividad.creada_en = anterior.creada_en
+	actividad.motivo_ingreso_tardio = anterior.motivo_ingreso_tardio
 	actividad.estado = "pendiente"
 	actividad.revisada_por_id = anterior.revisada_por_id
 	actividad.revisada_en = anterior.revisada_en
 	actividad.observacion_revision = anterior.observacion_revision
-	validar_fecha_ingreso(actividad.fecha, hoy)
-	validar_cupo_diario(actividad.funcionario, actividad.fecha, excluir_pk=actividad.pk)
 	actividad.full_clean()
 	actividad.save()
 	_auditar(usuario, "editar_actividad", actividad, {"fecha": anterior.fecha.isoformat()})
@@ -73,6 +94,7 @@ def actualizar_actividad(actividad, usuario, hoy=None):
 @transaction.atomic
 def anular_actividad(actividad, usuario, hoy=None):
 	actividad = Actividad.objects.select_for_update().get(pk=actividad.pk)
+	actividad.periodo = Periodo.objects.select_for_update().get(pk=actividad.periodo_id)
 	validar_semana_editable(actividad, hoy)
 	if actividad.estado == "validada":
 		raise ValidationError("Una actividad aprobada no se anula.")
@@ -88,6 +110,7 @@ def anular_actividad(actividad, usuario, hoy=None):
 @transaction.atomic
 def marcar_tarea(tarea, realizada, usuario, hoy=None):
 	actividad = Actividad.objects.select_for_update().get(pk=tarea.actividad_id)
+	actividad.periodo = Periodo.objects.select_for_update().get(pk=actividad.periodo_id)
 	validar_semana_editable(actividad, hoy)
 	if actividad.estado == "validada":
 		raise ValidationError("Un registro aprobado no se modifica.")
@@ -103,11 +126,13 @@ def marcar_tarea(tarea, realizada, usuario, hoy=None):
 def revisar_actividad(actividad, decision, usuario, observacion="", hoy=None):
 	"""El Supervisor aprueba o rechaza. Solo se aprueba con todas las tareas realizadas."""
 	actividad = Actividad.objects.select_for_update().get(pk=actividad.pk)
+	actividad.periodo = Periodo.objects.select_for_update().get(pk=actividad.periodo_id)
 	validar_semana_editable(actividad, hoy)
 	if actividad.estado == "validada":
 		raise ValidationError("Un registro aprobado no se modifica.")
 	if actividad.estado not in ("pendiente", "antecedentes"):
 		raise ValidationError("La actividad ya fue revisada.")
+	estado_anterior = actividad.estado
 	if decision == "aprobar":
 		if not actividad.tareas_completas:
 			raise ValidationError("No se puede aprobar: hay tareas preparatorias sin realizar.")
@@ -124,9 +149,11 @@ def revisar_actividad(actividad, decision, usuario, observacion="", hoy=None):
 		raise ValidationError("Decisión no válida.")
 	actividad.revisada_por = usuario
 	actividad.revisada_en = timezone.now()
+	if actividad.revisada_en < actividad.creada_en:
+		raise ValidationError("No se puede guardar una revisión anterior al sello de ingreso.")
 	actividad.observacion_revision = observacion.strip()
 	actividad.save(update_fields=["estado", "revisada_por", "revisada_en", "observacion_revision"])
-	_auditar(usuario, f"{decision}_actividad", actividad, {"estado": "pendiente"})
+	_auditar(usuario, f"{decision}_actividad", actividad, {"estado": estado_anterior})
 	return actividad
 
 

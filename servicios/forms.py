@@ -1,7 +1,7 @@
 from django import forms
 from django.core.exceptions import ValidationError
 
-from institucional.models import Delegacion, Funcionario, UnidadMunicipal
+from institucional.models import Delegacion, Funcionario, Territorio, UnidadMunicipal
 
 from .matriz import SECTORES_POR_DELEGACION
 from .models import MAXIMO_GESTIONES_POR_CASO, MOTIVO_RECHAZO_MAX, SUBATENCIONES_POR_TIPO, SUBATENCIONES_SOCIALES, TELEFONO_ACTIVIDAD, TIPOS_ATENCION_SOCIAL, Actividad, Caso, Compromiso, Gestion, ItemMedicion, Periodo, Servicio
@@ -19,9 +19,10 @@ class ActividadForm(forms.ModelForm):
 
 	class Meta:
 		model = Actividad
-		fields = ["fecha", "periodo", "item", "servicio", "descripcion", "accion", "solicitante", "contacto", "telefono", "derivado_a", "compromiso"]
+		fields = ["fecha", "motivo_ingreso_tardio", "periodo", "item", "servicio", "descripcion", "accion", "solicitante", "contacto", "telefono", "derivado_a", "compromiso"]
 		labels = {
-			"fecha": "Fecha",
+			"fecha": "Fecha de ejecución",
+			"motivo_ingreso_tardio": "Justificación de ingreso tardío",
 			"periodo": "Período",
 			"item": "Ítem de medición",
 			"servicio": "Servicio",
@@ -59,6 +60,11 @@ class ActividadForm(forms.ModelForm):
 		self.funcionario_fijo = funcionario
 		self.fields["fecha"].input_formats = ["%Y-%m-%d"]
 		self.fields["periodo"].queryset = Periodo.objects.filter(estado="abierto").order_by("-fecha_inicio")
+		self.fields["motivo_ingreso_tardio"].help_text = "Obligatoria si el trabajo ya se ejecutó otro día hábil de esta semana."
+		self.fields["motivo_ingreso_tardio"].widget.attrs["class"] = "form-control"
+		if self.instance.pk:
+			for campo in ("fecha", "periodo", "motivo_ingreso_tardio"):
+				self.fields[campo].disabled = True
 		# La tasa del tubo se calcula con los compromisos; no se registra como actividad.
 		items = ItemMedicion.objects.filter(activo=True).exclude(tipo_medicion="tasa_tubo")
 		titular = funcionario or (self.instance.funcionario if self.instance.pk else None)
@@ -358,6 +364,10 @@ class GestionForm(forms.ModelForm):
 
 
 class CompromisoForm(forms.ModelForm):
+	territorio = forms.CharField(
+		label="Territorio o sector", max_length=160,
+		widget=forms.TextInput(attrs={"class": "form-control", "list": "sectores-delegacion"}),
+	)
 	observacion_cambio = forms.CharField(
 		label="Observación del cambio de estado",
 		required=False,
@@ -379,7 +389,6 @@ class CompromisoForm(forms.ModelForm):
 			"solicitante": "Solicitante",
 			"rut": "RUT",
 			"telefono": "Teléfono",
-			"territorio": "Territorio o sector",
 			"area_apoyo": "Área o persona de apoyo",
 			"descripcion": "Descripción",
 			"fecha_comprometida": "Fecha comprometida",
@@ -396,7 +405,6 @@ class CompromisoForm(forms.ModelForm):
 			"solicitante": forms.TextInput(attrs={"class": "form-control", "data-autocompletar": "solicitante", "autocomplete": "off"}),
 			"rut": forms.TextInput(attrs={"class": "form-control", "placeholder": "12.345.678-5", "data-autocompletar": "rut", "autocomplete": "off"}),
 			"telefono": forms.TextInput(attrs={"class": "form-control", "inputmode": "tel", "data-autocompletar": "telefono", "autocomplete": "off"}),
-			"territorio": forms.TextInput(attrs={"class": "form-control", "list": "sectores-delegacion"}),
 			"descripcion": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
 			"fecha_comprometida": forms.DateInput(attrs={"type": "date", "class": "form-control"}, format="%Y-%m-%d"),
 			"observacion": forms.Textarea(attrs={"class": "form-control", "rows": 2}),
@@ -406,6 +414,8 @@ class CompromisoForm(forms.ModelForm):
 	def __init__(self, *args, delegacion=None, edicion=False, **kwargs):
 		super().__init__(*args, **kwargs)
 		self.edicion = edicion
+		if self.instance.territorio_catalogo_id:
+			self.initial["territorio"] = self.instance.territorio
 		self.fields["fecha_comprometida"].input_formats = ["%Y-%m-%d"]
 		self.fields["fecha_solicitud"].input_formats = ["%Y-%m-%d"]
 		self.fields["fecha_solicitud"].required = False
@@ -455,3 +465,10 @@ class CompromisoForm(forms.ModelForm):
 		if self.edicion and "estado" in cleaned and not self.instance.puede_transitar(cleaned["estado"]):
 			self.add_error("estado", "Esa transición de estado no está permitida.")
 		return cleaned
+
+	def save(self, commit=True):
+		compromiso = super().save(commit=False)
+		compromiso.territorio_catalogo = Territorio.desde_texto(self.cleaned_data["territorio"])
+		if commit:
+			compromiso.save()
+		return compromiso

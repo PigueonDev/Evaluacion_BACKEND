@@ -48,3 +48,60 @@ SQLite en memoria, fixture sintético, `CaptureQueriesContext`. Las cifras son c
 - La organización solo tiene un total de socios activos y un número de registro de directiva. Esos campos permiten validar importes y preservar verificaciones. Un padrón individual, cargos, mandatos y vigencias requieren una fuente autorizada y reglas de negocio confirmadas. `Delegacion.territorio` conserva su texto histórico y queda pendiente de una conciliación independiente con el catálogo.
 - Los bloqueos de fila se prueban sobre MariaDB. SQLite sirve para el desarrollo y las regresiones funcionales. Las importaciones internas y escrituras directas por ORM deben usar la transacción de actividades para aplicar el límite diario. Queda pendiente revisar las rutas web que usan el ámbito genérico cuando la cuenta carece de ficha y el acceso a herramientas administrativas externas.
 - Antes de una migración real, comprobar Python y las versiones instaladas, resolver los conflictos que informe la prevalidación de metas y ensayar copias de respaldo y reversión del entorno. El alcance de la auditoría es el repositorio y sus servicios locales de prueba.
+
+## Etapa 2 · Trazabilidad, calendario y normalización
+
+Base de esta etapa: `f3662538e809394cb559935113a0694c95e3ef49` en `mejoras/auditoria-sgr` (PR #15). Las pruebas y capturas usaron bases descartables y datos ficticios. La revisión de compatibilidad AWS usó la distribución y versiones descritas en el repositorio, sin conectarse a una instancia EC2.
+
+### Fechas de actividad
+
+| Campo | Significado y control |
+| --- | --- |
+| `fecha` | Día declarado de ejecución. Se valida contra el período abierto, los días computables y la semana local en curso. Queda fijo junto con el período desde que se registra la actividad. |
+| `creada_en` | Sello de ingreso generado por el servidor al guardar. El resumen usa este sello para el último ingreso y conserva la fecha de última ejecución por separado. |
+| `revisada_en` y `aprobada_en` | La revisión genera un sello en servidor. La API y el detalle muestran la fecha de aprobación cuando la decisión fue aprobar. Una actividad histórica aprobada que carece de sello aparece sin fecha informada. |
+
+El **ingreso tardío** documenta trabajo que ya ocurrió otro día hábil de la misma semana, con una justificación obligatoria. Se conservan la fecha de ejecución, el sello de ingreso real, el revisor, el sello de revisión y el identificador original. El **trabajo retroactivo** consiste en atribuir a una fecha pasada una actividad que no se ejecutó entonces o en alterar la fecha de una actividad ya registrada. Se rechazan ingresos de semanas cerradas, fechas futuras, cambios de ejecución o período y sellos enviados por el cliente. La justificación queda a disposición del supervisor y por sí sola no acredita que se hizo el trabajo. Un error de fecha en un registro pendiente se corrige mediante anulación y un nuevo ingreso válido dentro de la ventana. Los registros aprobados se conservan sin esas ediciones.
+
+La etapa anterior permitía mover actividades pendientes entre días de la misma semana y el resumen rotulaba la última ejecución como último ingreso. Ahora los flujos web y REST comparten la validación, la auditoría incorpora los tres hitos y la prueba de concurrencia enfrenta dos altas por el séptimo cupo. Los cambios posteriores de solicitante en casos y compromisos ya no reescriben actividades aprobadas o anuladas. El comando de solo lectura `python manage.py auditar_fechas_actividad` devuelve conteos de anomalías temporales e ingresos tardíos, sin mostrar datos individuales. Los sellos anteriores se preservan sin inferir fechas faltantes.
+
+### Calendario, organizaciones y datos
+
+- **Calendario.** Administración → Trimestres → Calendario laboral permite registrar por período feriados y jornadas no computables. Se excluyen tanto del avance esperado y las ausencias como de los días admitidos para ejecutar, ingresar o revisar actividades. La base sigue siendo lunes a viernes. No se siembran feriados oficiales sin un calendario confirmado. La configuración se fija al registrar la primera actividad o ausencia o al cerrar el período, para conservar denominadores, historial y objetivos ya aplicados. Las altas y bajas de excepciones se auditan.
+- **Organizaciones.** El registro de cada organización separa referencias internas de integrantes, rangos de membresía, directivas, catálogo de cargos y nombramientos. Los nombramientos deben pertenecer a la misma organización y quedar dentro de la vigencia de la directiva y de la membresía. La interfaz bloquea superposiciones de membresías, directivas y ocupaciones del mismo cargo. El número declarado de una directiva histórica se conserva en su propia fila con vigencia desconocida. El total de socios declarado sigue visible como dato de la ficha. La migración no crea integrantes, nombres, cargos ocupados ni períodos a partir de ese total.
+- **Territorios.** Delegaciones y compromisos usan claves foráneas protegidas contra eliminación. Los sectores escritos en el flujo de compromisos se vinculan al catálogo y se conservan como entradas pendientes de activación si son nuevos. Se conservó la entrada de texto y sus sugerencias. Un cambio de nombre del catálogo se refleja en sus referencias sin actualizaciones masivas de texto.
+- **RUT.** MariaDB no aplicaba la unicidad condicional de `Vecino`. Los RUT informados se guardan en formato canónico y los ausentes como `NULL`, con una restricción única ordinaria por delegación y RUT. El mismo valor puede estar en delegaciones distintas. La migración se detiene ante valores inválidos o grupos duplicados después de normalizar y devuelve solo conteos para conciliación. No borra ni combina fichas.
+
+### Migraciones y reversión
+
+El ensayo parte del esquema de la etapa anterior con un territorio reconocido, un sector histórico, un número de directiva, un RUT sin dato y una colisión entre dos formatos del mismo RUT. Verifica que la prevalidación preserve ambos registros y detenga el cambio. Después de retirar solo el duplicado sintético, prueba el avance y la reversión en ambos motores. La primera reversión en SQLite reveló que el texto territorial antiguo se recreaba como obligatorio antes de repoblarlo. Se ajustó el orden para reconstruir el texto antes de volver a exigirlo.
+
+La reversión recupera los nombres de los territorios desde el catálogo y vuelve a representar los RUT ausentes como cadenas vacías. Los RUT válidos conservan su formato canónico. Los retrocesos que eliminarían calendarios, justificaciones o gobernanza documentada se bloquean para conservar esos datos.
+
+### Compatibilidad AWS y evidencias
+
+La imagen local de Amazon Linux 2023 para x86_64 reportó Python de sistema **3.9.25**, Python de aplicación **3.11.18** y MariaDB **10.5.29**. Instalé las dependencias publicadas de la rama con el Python de aplicación. Con Django **5.2.20** y Gunicorn **23.0.0** se aplicaron las migraciones sobre MariaDB 10.5, pasaron `manage.py check` y `gunicorn --check-config`, y la portada respondió **HTTP 200**. El README de EC2 indicaba crear el virtualenv con `python3`, que seleccionaba 3.9. La guía ahora usa `python3.11`. La versión del virtualenv, la configuración de Nginx, HTTPS y el despliegue de la instancia existente siguen sin inspección directa.
+
+Las capturas de Chromium se generaron automáticamente en una base ficticia. El flujo cubre calendario, rechazo de un feriado, justificación de ingreso tardío, fecha de ejecución bloqueada, aprobación con sellos de días distintos, vigencias y nombramientos y actualización del texto territorial a través de la relación. También se comprobó que Swagger renderiza su esquema con los recursos locales. [Evidencias de interfaz](evidencias/etapa2)
+
+Comandos reproducibles sobre bases de prueba:
+
+```bash
+python manage.py test
+python manage.py test qa.etapa2_migraciones
+SGR_EVIDENCIAS_DIR=/tmp/sgr-capturas python manage.py test qa.etapa2_interfaz
+python manage.py makemigrations --check --dry-run
+```
+
+La prueba de interfaz requiere Playwright 1.65.3 con Chromium. Puede seleccionarse el ejecutable mediante `SGR_CHROMIUM`. Para MariaDB se usa `DB_ENGINE=mysql` y una instancia local descartable. Las pruebas paralelas deben usar nombres de base y directorios de caché distintos.
+
+### Resultados de etapa 2
+
+| Ejecución | Resultado |
+| --- | --- |
+| Suite de aplicación en SQLite | 205 aprobadas y 1 omitida por requerir `SELECT FOR UPDATE`. |
+| Suite de aplicación en MariaDB 11.4.14 | 206 aprobadas. Incluye el cupo concurrente y la unicidad de RUT al escribir directamente en la base. |
+| Ensayo de migración y reversión | 1 aprobado en SQLite y 1 en MariaDB. Incluye la detección de colisiones canónicas de RUT antes de modificar datos. |
+| Prueba de interfaz en Chromium | 1 flujo aprobado en SQLite y 1 en MariaDB. Siete capturas generadas en SQLite. |
+| Compatibilidad con la pila documentada de EC2 | MariaDB 10.5.29, Python 3.11.18, Django 5.2.20 y Gunicorn 23.0.0 verificados en Amazon Linux 2023. |
+| Coherencia de modelos y migraciones | `makemigrations --check --dry-run` sin diferencias. |

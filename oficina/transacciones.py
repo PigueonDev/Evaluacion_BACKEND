@@ -13,7 +13,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from institucional.models import Funcionario
-from servicios.models import Auditoria, Meta
+from servicios.models import Auditoria, Meta, Periodo
 
 from .models import AjusteMeta, Ausencia
 
@@ -22,7 +22,8 @@ CENTESIMA = Decimal("0.01")
 
 def _dias_ausente(funcionario, periodo):
 	ausencias = Ausencia.objects.filter(funcionario=funcionario, periodo=periodo, estado="vigente")
-	return sum(ausencia.dias for ausencia in ausencias.only("fecha_inicio", "fecha_termino").order_by())
+	rangos = ausencias.order_by().values_list("fecha_inicio", "fecha_termino")
+	return sum(periodo.contar_dias_laborales(desde, hasta) for desde, hasta in rangos)
 
 
 def _metas_del_funcionario(funcionario, periodo):
@@ -95,6 +96,7 @@ def registrar_ausencia(ausencia, usuario, hoy=None):
 	# Bloquea al funcionario: dos ausencias simultáneas no pueden calcular el ajuste sobre la misma base.
 	funcionario = Funcionario.objects.select_for_update().get(pk=ausencia.funcionario_id)
 	ausencia.funcionario = funcionario
+	ausencia.periodo = Periodo.objects.select_for_update().get(pk=ausencia.periodo_id)
 	_validar(ausencia)
 	periodo = ausencia.periodo
 	if not ausencia.dias:
@@ -129,6 +131,7 @@ def anular_ausencia(ausencia, usuario, hoy=None):
 	ausencia = Ausencia.objects.select_for_update().get(pk=ausencia.pk)
 	if ausencia.estado != "vigente":
 		raise ValidationError("La ausencia ya estaba anulada.")
+	ausencia.periodo = Periodo.objects.select_for_update().get(pk=ausencia.periodo_id)
 	if ausencia.periodo.estado != "abierto":
 		raise ValidationError("El período está cerrado; la ausencia no se puede anular.")
 	periodo = ausencia.periodo

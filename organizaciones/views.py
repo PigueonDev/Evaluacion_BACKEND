@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.db.models import Count, ProtectedError, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -99,8 +99,13 @@ def eliminar(request, pk):
 	organizacion = get_object_or_404(OrganizacionComunitaria, pk=pk)
 	if request.method == "POST":
 		nombre = str(organizacion)
-		organizacion.delete()
-		messages.success(request, f"Organización «{nombre}» eliminada.")
+		try:
+			organizacion.delete()
+		except ProtectedError:
+			organizacion.cambiar_estado("inactiva", request.user)
+			messages.warning(request, f"Organización «{nombre}» desactivada. Se conserva su historial.")
+		else:
+			messages.success(request, f"Organización «{nombre}» eliminada.")
 		return redirect("organizaciones:listado")
 	return render(request, "organizaciones/eliminar.html", {"organizacion": organizacion, "pagina_activa": "organizaciones"})
 

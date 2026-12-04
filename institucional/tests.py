@@ -2,6 +2,8 @@ import os
 import re
 import shutil
 import tempfile
+from institucional.models import Territorio
+
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -36,7 +38,7 @@ class AccesoFuncionariosTest(TestCase):
 		cache.clear()
 		self.admin = crear_usuario("admin-demo", GRUPO_ADMINISTRADOR)
 		self.vecino = crear_usuario("vecino-demo")
-		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio="Centro histórico", enfoque="Demo")
+		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio=Territorio.desde_texto("Centro histórico"), enfoque="Demo")
 		self.cargo = Cargo.objects.create(nombre="Gestor")
 
 	def test_paginas_publicas_muestran_boton_de_acceso(self):
@@ -213,8 +215,8 @@ class SeguridadSitioTest(TestCase):
 		from servicios.models import Actividad, Evidencia, ItemMedicion, Periodo
 
 		cargo = Cargo.objects.create(nombre="Cargo QA")
-		centro = Delegacion.objects.create(nombre="Delegación A", slug="qa-a", territorio="Zona A")
-		norte = Delegacion.objects.create(nombre="Delegación B", slug="qa-b", territorio="Zona B")
+		centro = Delegacion.objects.create(nombre="Delegación A", slug="qa-a", territorio=Territorio.desde_texto("Zona A"))
+		norte = Delegacion.objects.create(nombre="Delegación B", slug="qa-b", territorio=Territorio.desde_texto("Zona B"))
 		titular = crear_usuario("titular-qa", GRUPO_ADMINISTRATIVO, centro, cargo)
 		colega = crear_usuario("colega-qa", GRUPO_ADMINISTRATIVO, centro, cargo)
 		otro = crear_usuario("supervisor-b", GRUPO_SUPERVISOR, norte, cargo)
@@ -278,7 +280,7 @@ class SeguridadSitioTest(TestCase):
 class PerfilesYMantenedorUsuariosTest(TestCase):
 	def setUp(self):
 		cache.clear()
-		self.centro = Delegacion.objects.create(nombre="Centro admin", slug="centro-admin", territorio="Centro", enfoque="Demo")
+		self.centro = Delegacion.objects.create(nombre="Centro admin", slug="centro-admin", territorio=Territorio.desde_texto("Centro"), enfoque="Demo")
 		self.cargo = Cargo.objects.create(nombre="Gestor admin")
 		self.admin = crear_usuario("admin-local", GRUPO_ADMINISTRADOR, self.centro, self.cargo)
 		self.client.force_login(self.admin)

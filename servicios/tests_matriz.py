@@ -9,7 +9,7 @@ from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 
-from institucional.models import Cargo, Delegacion, Funcionario, UnidadMunicipal
+from institucional.models import Cargo, Delegacion, Funcionario, UnidadMunicipal, Territorio
 from laserena.permisos import GRUPO_ADMINISTRADOR, GRUPO_ADMINISTRATIVO, GRUPO_SUPERVISOR, asignar_grupo
 from oficina.models import Reconocimiento
 
@@ -77,7 +77,7 @@ class DesempenoMatrizTest(TestCase):
 		self.addCleanup(patcher.stop)
 		cargar_matriz(HOY)
 		self.periodo = Periodo.objects.get(nombre="IV Trimestre 2026")
-		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio="-", enfoque="-")
+		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio=Territorio.desde_texto("-"), enfoque="-")
 		self.apoyo = Funcionario.objects.create(identificador="A-1", nombre_completo="Apoyo", delegacion=self.centro, cargo=Cargo.objects.get(nombre="Apoyo Administrativo"))
 		self.territorial = Funcionario.objects.create(
 			identificador="T-1", nombre_completo="Territorial", delegacion=self.centro,
@@ -96,17 +96,17 @@ class DesempenoMatrizTest(TestCase):
 		self.assertAlmostEqual(resumen["gestion"], 30 * 0.5 + 25 * 1.2)
 		self.assertEqual(resumen["suma_ponderadores"], 100)
 		self.assertEqual(resumen["ingresos"], 48)
-		self.assertEqual(resumen["ultimo_ingreso"], HOY)
+		self.assertEqual(resumen["ultima_ejecucion"], HOY)
 
 	def test_emergencia_y_tasa_del_tubo(self):
 		aprobar(self.territorial, self.periodo, self.items["EME"], 1)
 		for numero, estado in enumerate(("realizado", "realizado", "realizado", "pendiente")):
 			Compromiso.objects.create(
-				delegacion=self.centro, responsable=self.territorial, origen="Tubo", solicitante=f"S{numero}", territorio="Centro",
+				delegacion=self.centro, responsable=self.territorial, origen="Tubo", solicitante=f"S{numero}", territorio_catalogo=Territorio.desde_texto("Centro"),
 				descripcion="-", fecha_comprometida=date(2026, 11, 20), estado=estado,
 			)
 		Compromiso.objects.create(
-			delegacion=self.centro, responsable=self.territorial, origen="Tubo", solicitante="Otro trimestre", territorio="Centro",
+			delegacion=self.centro, responsable=self.territorial, origen="Tubo", solicitante="Otro trimestre", territorio_catalogo=Territorio.desde_texto("Centro"),
 			descripcion="-", fecha_comprometida=date(2027, 1, 20), estado="pendiente",
 		)
 		filas = {fila["meta"].item.codigo: fila for fila in resumen_funcionario(self.territorial, self.periodo, HOY)["filas"]}
@@ -183,7 +183,7 @@ class DesempenoMatrizTest(TestCase):
 		self.assertEqual(Actividad.objects.get().codigo_verificador, f"PYG-{HOY:%m%d}-001")
 
 	def test_resumen_matriz_solo_para_supervision_y_en_su_ambito(self):
-		norte = Delegacion.objects.create(nombre="Norte", slug="norte", territorio="-", enfoque="-")
+		norte = Delegacion.objects.create(nombre="Norte", slug="norte", territorio=Territorio.desde_texto("-"), enfoque="-")
 		Funcionario.objects.create(identificador="N-1", nombre_completo="Colaborador del norte", delegacion=norte, cargo=self.apoyo.cargo)
 		supervisor = cuenta("sup", GRUPO_SUPERVISOR)
 		Funcionario.objects.create(usuario=supervisor, identificador="S-1", nombre_completo="Delegada", delegacion=self.centro, cargo=Cargo.objects.get(nombre="Delegado"))
@@ -202,7 +202,7 @@ class DesempenoMatrizTest(TestCase):
 
 class CasoSocialTest(TestCase):
 	def setUp(self):
-		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio="-", enfoque="-")
+		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio=Territorio.desde_texto("-"), enfoque="-")
 
 	def caso(self, **extra):
 		datos = {"identificacion": "C-1", "nombre": "Persona", "delegacion": self.centro, "fecha_ingreso": date(2026, 10, 1)}

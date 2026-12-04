@@ -97,7 +97,7 @@ def _puede_cargar_evidencia(user, actividad):
 
 
 def _compromisos_ambito(user, solo_activos=True):
-    queryset = Compromiso.objects.select_related("responsable", "delegacion")
+    queryset = Compromiso.objects.select_related("responsable", "delegacion", "territorio_catalogo")
     if solo_activos:
         queryset = queryset.filter(activo=True)
     return acotar_ambito(queryset, user, "delegacion")
@@ -268,7 +268,7 @@ def actividad_detalle(request, pk):
             "tareas": actividad.tareas.all(),
             "evidencias": actividad.evidencias.all(),
             "formulario_evidencia": formulario,
-            "editable": actividad.estado in ("pendiente", "antecedentes") and semana_abierta(actividad.fecha) and _es_propio(request.user, actividad.funcionario_id),
+            "editable": actividad.estado in ("pendiente", "antecedentes") and semana_abierta(actividad.fecha, dias_no_computables=actividad.periodo.fechas_no_computables) and _es_propio(request.user, actividad.funcionario_id),
             "pagina_activa": "actividades",
         },
     )
@@ -288,7 +288,7 @@ def actividad_editar(request, pk):
     if actividad.periodo.estado != "abierto":
         messages.warning(request, "El período está cerrado. La actividad se puede consultar, no modificar.")
         return redirect("servicios:actividad_detalle", pk=actividad.pk)
-    if actividad.estado not in ("pendiente", "antecedentes") or not semana_abierta(actividad.fecha):
+    if actividad.estado not in ("pendiente", "antecedentes") or not semana_abierta(actividad.fecha, dias_no_computables=actividad.periodo.fechas_no_computables):
         messages.warning(request, "La actividad ya fue revisada o su semana laboral cerró: queda bloqueada.")
         return redirect("servicios:actividad_detalle", pk=actividad.pk)
     if request.method == "POST":

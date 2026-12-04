@@ -7,7 +7,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
-from institucional.models import Cargo, Delegacion, Funcionario
+from institucional.models import Cargo, Delegacion, Funcionario, Territorio
 from laserena.permisos import GRUPO_ADMINISTRADOR, GRUPO_ADMINISTRATIVO, GRUPO_SUPERVISOR, asignar_grupo
 from laserena.rut import normalizar_rut
 from servicios.models import Auditoria, ItemMedicion, Meta, Periodo
@@ -26,8 +26,8 @@ def cuenta(username, grupo):
 
 class Base(TestCase):
 	def setUp(self):
-		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio="Centro", enfoque="-")
-		self.norte = Delegacion.objects.create(nombre="Norte", slug="norte", territorio="Norte", enfoque="-")
+		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio=Territorio.desde_texto("Centro"), enfoque="-")
+		self.norte = Delegacion.objects.create(nombre="Norte", slug="norte", territorio=Territorio.desde_texto("Norte"), enfoque="-")
 		self.cargo = Cargo.objects.create(nombre="Gestor")
 		self.admin = cuenta("adm", GRUPO_ADMINISTRADOR)
 		self.supervisor = cuenta("sup", GRUPO_SUPERVISOR)

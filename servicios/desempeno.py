@@ -11,7 +11,6 @@ from django.db.models import Count, Max
 from django.utils import timezone
 
 from .models import Actividad, Meta
-from .reglas import contar_dias_laborales
 
 
 def metas_vigentes(funcionario, periodo):
@@ -70,8 +69,9 @@ def resumen_funcionario(funcionario, periodo, hoy=None):
 	descuento = reclamos * float(periodo.descuento_reclamo)
 	total = max(0.0, min(gestion + bono - descuento, float(periodo.tope_cumplimiento)))
 	ingresos = Actividad.objects.filter(funcionario=funcionario, periodo=periodo).exclude(estado="anulada")
-	conteos = ingresos.aggregate(ultimo=Max("fecha"), cantidad=Count("pk"))
-	ultimo, cantidad = conteos["ultimo"], conteos["cantidad"]
+	conteos = ingresos.aggregate(ultima_ejecucion=Max("fecha"), ultimo_ingreso=Max("creada_en"), cantidad=Count("pk"))
+	ultimo = timezone.localtime(conteos["ultimo_ingreso"]).date() if conteos["ultimo_ingreso"] else None
+	cantidad = conteos["cantidad"]
 	transcurridos = periodo.dias_transcurridos(hoy)
 	return {
 		"funcionario": funcionario,
@@ -86,8 +86,9 @@ def resumen_funcionario(funcionario, periodo, hoy=None):
 		"esperado": periodo.avance_esperado(hoy),
 		"semaforo": periodo.semaforo(total, hoy) if filas else "sin_metas",
 		"cumple_minimo": total >= float(periodo.umbral_colectivo),
+		"ultima_ejecucion": conteos["ultima_ejecucion"],
 		"ultimo_ingreso": ultimo,
-		"dias_sin_ingreso": contar_dias_laborales(ultimo + timedelta(days=1), hoy) if ultimo else None,
+		"dias_sin_ingreso": periodo.contar_dias_laborales(ultimo + timedelta(days=1), hoy) if ultimo else None,
 		"ingresos": cantidad,
 		"ingresos_diarios": cantidad / transcurridos if transcurridos else 0,
 		"alerta_rrhh": alerta_rrhh(funcionario, periodo),

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block titulo %}Calendario laboral · SGR{% endblock %}
+{% block contenido %}
+<section class="container py-5">
+    <a href="{% url 'institucional:trimestres' %}">Volver a trimestres</a>
+    <h1 class="mt-3">Calendario laboral · {{ periodo.nombre }}</h1>
+    <p>{{ periodo.dias_totales }} días computables de lunes a viernes.</p>
+    {% if editable %}
+    <form method="post" class="tarjeta-info mb-4">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button class="btn btn-primary" type="submit">Agregar día no computable</button>
+    </form>
+    {% else %}
+    <p class="alert alert-info">El calendario queda fijo cuando el período tiene actividades o ausencias, o está cerrado.</p>
+    {% endif %}
+    <h2 class="h4">Exclusiones</h2>
+    <ul class="list-group">
+        {% for dia in periodo.dias_no_computables.all %}
+        <li class="list-group-item d-flex justify-content-between align-items-center">
+            <span>{{ dia.fecha|date:"d/m/Y" }} · {{ dia.get_tipo_display }} · {{ dia.motivo }}</span>
+            {% if editable %}
+            <form method="post">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-danger btn-sm" name="quitar" value="{{ dia.pk }}">Quitar</button>
+            </form>
+            {% endif %}
+        </li>
+        {% empty %}
+        <li class="list-group-item">Sin exclusiones configuradas.</li>
+        {% endfor %}
+    </ul>
+</section>
+{% endblock %}

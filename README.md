@@ -189,7 +189,7 @@ Copia `.env.example` como `.env`. Para MariaDB/MySQL usa `DB_ENGINE=mysql` y com
 
 ```bash
 sudo dnf update -y
-sudo dnf install -y python3 python3-pip git mariadb105-server nginx
+sudo dnf install -y python3.11 python3.11-pip git mariadb105-server nginx
 sudo systemctl enable --now mariadb
 sudo mysql_secure_installation
 mysql -u root -p
@@ -200,7 +200,7 @@ En MariaDB crea una base y un usuario de aplicación, luego configura `.env` con
 ```bash
 git clone URL_DEL_REPOSITORIO
 cd gestion_municipal_delegacion
-python3 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
@@ -210,6 +210,8 @@ python manage.py importar_jjvv datos/base-datos-jjvv-sin-verificar.xlsx
 python manage.py collectstatic --noinput
 gunicorn --bind 0.0.0.0:8000 laserena.wsgi:application
 ```
+
+Amazon Linux 2023 conserva Python 3.9 como intérprete del sistema. Crea la aplicación con `python3.11` y verifica `.venv/bin/python --version` antes de migrar. En un servidor existente que todavía usa Python 3.9, prepara un entorno nuevo para revisión antes de cambiar el servicio systemd.
 
 En el grupo de seguridad de EC2 permite SSH (22) y HTTP (80). Para una ejecución persistente, configura Gunicorn como servicio systemd y usa Nginx como proxy inverso. No publiques el puerto de desarrollo en producción.
 
