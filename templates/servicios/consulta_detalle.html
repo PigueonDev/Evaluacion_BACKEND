@@ -22,6 +22,7 @@
             <div><dt>Actividad o problema</dt><dd>{{ actividad.descripcion }}</dd></div>
             <div><dt>Acción</dt><dd>{{ actividad.accion }}</dd></div>
             <div><dt>Estado</dt><dd><span class="estado estado-{{ actividad.estado }}">{{ actividad.get_estado_display }}</span></dd></div>
+            <div><dt>Cómputo oficial</dt><dd>{% if actividad.puntua %}Entra en el cálculo de la meta{% else %}{{ actividad.motivos_sin_puntaje|join:" " }}{% endif %}</dd></div>
         </dl>
         <h2 class="h5 mt-4">Evidencias</h2>
         <p class="text-secondary">Capturas que acreditan esta actividad y el texto de la tarea.</p>

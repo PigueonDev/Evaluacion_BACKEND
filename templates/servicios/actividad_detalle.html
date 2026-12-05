@@ -28,7 +28,7 @@
             <div><dt>Derivado a</dt><dd>{{ actividad.derivado_a|default:"Sin derivación" }}</dd></div>
             <div><dt>Ingreso al tubo</dt><dd>{% if actividad.compromiso %}{{ actividad.compromiso.solicitante }} · {{ actividad.compromiso.fecha_comprometida|date:"d/m/Y" }}{% else %}Sin compromiso asociado{% endif %}</dd></div>
             <div><dt>Estado</dt><dd><span class="estado estado-{{ actividad.estado }}">{{ actividad.get_estado_display }}</span></dd></div>
-            <div><dt>Suma al cumplimiento</dt><dd>{% if actividad.puntua %}Sí{% else %}No: requiere todas las tareas realizadas y la aprobación del Supervisor{% endif %}</dd></div>
+            <div><dt>Suma al cumplimiento</dt><dd>{% if actividad.puntua %}Entra en el cálculo de la meta{% else %}{{ actividad.motivos_sin_puntaje|join:" " }}{% endif %}</dd></div>
             {% if actividad.revisada_por %}<div><dt>Revisión</dt><dd>{{ actividad.revisada_por.get_full_name|default:actividad.revisada_por.username }} · {{ actividad.revisada_en|date:"d/m/Y H:i" }}{% if actividad.observacion_revision %} — {{ actividad.observacion_revision }}{% endif %}</dd></div>{% endif %}
         </dl>
         <h2 class="h5 mt-4">Tareas preparatorias ({{ actividad.tareas_realizadas }} de {{ actividad.total_tareas }} realizadas)</h2>

@@ -114,7 +114,8 @@ WHITENOISE_AUTOREFRESH = True
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 # Con Nginx delante, Django solo autoriza y Nginx entrega el archivo (X-Accel-Redirect).
-MEDIA_X_ACCEL = os.getenv("MEDIA_X_ACCEL", str(not DEBUG)).lower() == "true"
+# Gunicorn reads private files as their owner. Nginx offload is opt-in.
+MEDIA_X_ACCEL = os.getenv("MEDIA_X_ACCEL", "false").lower() == "true"
 LOGIN_URL = "institucional:acceso"
 LOGIN_REDIRECT_URL = "institucional:mi_panel"
 LOGOUT_REDIRECT_URL = "institucional:acceso"

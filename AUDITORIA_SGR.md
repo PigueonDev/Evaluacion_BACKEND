@@ -141,3 +141,36 @@ Fecha de cierre técnico: 5 de diciembre de 2026. Base de esta etapa: `529a803`.
 - Validar en una instancia de ensayo el alcance de organizaciones y gobernanza, la experiencia con tecnologías de asistencia, el rendimiento al volumen previsto y la recuperación conjunta de la aplicación, la BD y los adjuntos.
 
 [Casos y capturas](evidencias/etapa3/README.md) · [Matriz de trazabilidad](docs/TRAZABILIDAD_ETAPA3.md) · [Instalación, migración, respaldo, recuperación y comprobaciones previas](docs/OPERACION_SGR.md) · [Registro de ejecuciones](evidencias/etapa3/ejecuciones.txt)
+
+## Corrección operativa · 5 de diciembre de 2026
+
+### SCRUM-68 · Evidencias privadas y 403
+
+Con Nginx 1.31.10 y Gunicorn 23.0.0 se reprodujo el 403 con dos fotos sintéticas en modo 0640. Django autorizó al delegado y devolvió `X-Accel-Redirect`. El trabajador Nginx abrió la ruta interna con su propio usuario y registró `Permission denied`. El ensayo no inspeccionó la instancia AWS municipal, por lo que allí quedan por confirmar la variable efectiva, los propietarios y las etiquetas SELinux.
+
+La configuración predeterminada deja que el usuario de Gunicorn abra el archivo tras validar la sesión y la delegación. La transmisión conservó 0640 y `Cache-Control: private, no-store`. Las dos imágenes pasaron de 403 a 200 tanto en solicitudes HTTP como en su renderizado en Chromium. Coordinación recibió 200, una delegación ajena recibió 404, la sesión anónima fue redirigida al acceso y una solicitud directa a la ruta interna recibió 404. `MEDIA_X_ACCEL=true` sigue disponible para instalaciones que concedan lectura privada a Nginx. [Guía de AWS](docs/OPERACION_SGR.md#evidencias-privadas-en-aws) · [Evidencia del proxy](evidencias/operativa/nginx-gunicorn.txt)
+
+### SCRUM-69 · Aprobación y cumplimiento
+
+| Causa o regla | Resultado y corrección |
+| --- | --- |
+| El contador diario mide ingresos y el cálculo mide actividades elegibles. | Antes, el commit `ced8532` mostraba «Sí» en la ficha con el teléfono vacío, aunque el motor devolvía 0 %. Informar el teléfono en ese ejemplo sintético daba 50 %. Ahora la ficha y los paneles distinguen estados, actividades puntuables y motivos de exclusión. |
+| Aprobar una foto y aprobar la actividad son operaciones independientes. | Se comprobó que la aprobación de la foto mantiene la actividad pendiente y el cumplimiento en 0 %. La aprobación de la actividad completa produjo 50 % con una meta de 2 y peso 100 %. El servidor conservó su sello y un único evento de auditoría al reenviar la aprobación. |
+| Coordinación tenía una vista agregada por definición de meta. Los paneles abiertos conservaban el resultado inicial. | Los indicadores por persona de los tres perfiles usan el mismo resumen de metas, ausencias, ponderadores y reconocimientos. El tablero municipal conserva además la vista de definiciones. Los paneles visibles consultan cada 60 s y al volver a la pestaña, con solicitudes sin caché y sin superposición. Coordinación solicita solo el fragmento de equipo. Las consultas de actividades puntuables se agrupan por ítem. |
+| El período abierto más nuevo podía ser futuro. | Los paneles prefieren un período abierto que contenga el día actual. El caso Chromium mantuvo un trimestre futuro abierto y comprobó que los tres paneles usaron el trimestre de la actividad. Si no hay uno en curso, se conserva la visualización del abierto más reciente y el resumen permite seleccionar el período explícitamente. |
+| Metas personales y metas de cargo | Se usa la meta personal del mismo ítem y período cuando existe, y se completa con la meta del cargo. `cargar_matriz` provisiona los valores de la matriz transcrita. Crear el trimestre desde el mantenedor por sí solo no carga el catálogo de metas. La ficha avisa si una actividad carece de meta aplicable y el tablero muestra «Sin metas». Las metas se revisan en Coordinación antes de calificar ese trimestre. |
+| Delegado y solicitante | El cargo Delegado sigue excluido por la regla vigente, incluso si el registro identifica al solicitante. Nombre y teléfono siguen siendo criterios independientes para los demás cargos. La regla espera ratificación con el requerimiento municipal original. El archivo fuente de fórmulas sigue pendiente; el contraste matemático se limita al catálogo transcrito y a los resultados sintéticos. |
+| Límites y excepciones | Se preservaron días laborales, máximo siete actividades diarias y 120 % por ítem. La prueba excluyó una actividad rechazada, una aprobada sin teléfono y una histórica aprobada con tarea incompleta. Solo una actividad aportó avance. La tasa del Tubo conserva como fuente los compromisos. |
+
+[Flujo y capturas](evidencias/operativa/README.md)
+
+### Resultados verificados
+
+| Entorno | Resultado |
+| --- | --- |
+| Suite completa, SQLite | 205 aprobadas y una omitida por requerir bloqueo de fila. 85,550 s. |
+| Suite completa, MariaDB 11.4.14 | 206 aprobadas. 104,023 s. |
+| Chromium con SQLite y MariaDB | Un flujo integral aprobado por motor. Se verificó el contador diario, la foto de la propia delegación, las dos transacciones de revisión, el incremento oficial, el refresco en los tres perfiles, la persistencia, el reenvío y el aislamiento. |
+| Nginx y Gunicorn | Dos imágenes en 0640 pasaron de 403 a 200 con el cambio de modo de entrega. Se comprobó acceso autorizado y denegaciones en ambos adjuntos. |
+| Consultas del resumen de equipo | Con los mismos 20 funcionarios y 600 actividades del ensayo de etapa 3, SQLite pasó de 221 a 141 consultas. Mediana local de siete mediciones después del cambio de 94,25 ms. |
+| Esquema | `manage.py check` aprobó y `makemigrations --check --dry-run` no detectó diferencias. |

@@ -44,3 +44,15 @@ Comprobar el código de salida de cada operación. Guardar configuración, secre
 - [ ] Aislamiento de delegaciones, ingreso, aprobación, cierre semanal y cálculo verificados en ensayo.
 - [ ] Swagger, estáticos, tablas navegables y gráficos revisados desde el proxy con navegador.
 - [ ] Latencia aceptada al volumen municipal; responsables, ventana, monitorización y recuperación acordados.
+
+## Evidencias privadas en AWS
+
+La configuración recomendada es `MEDIA_X_ACCEL=false` en el `.env` del servicio. Gunicorn abre y transmite el archivo después de autorizar al usuario. En la unidad de referencia, Gunicorn trabaja como `ec2-user`. Debe tener permiso de lectura sobre los adjuntos históricos y nuevos y de paso sobre los directorios. Las cargas nuevas mantienen modo `0640`. Nginx conserva la ubicación `/media-protegida/` como `internal`. La URL `/media/` debe llegar a Django por el proxy.
+
+1. En el ensayo, verificar el usuario y grupo con `systemctl show laserena -p User -p Group`, identificar la ruta con `namei -l /ruta/al/adjunto-sintetico.png` y probar la lectura con `sudo -u ec2-user test -r /ruta/al/adjunto-sintetico.png`. Sustituir el usuario por el de la unidad activa si difiere.
+2. Inventariar propietarios, grupos y permisos del histórico. Si un adjunto está fuera del alcance del usuario del servicio, corregir ese propietario o aplicar una ACL privada y acotada. Verificar los directorios padre. Mantener las restricciones de acceso y evitar permisos de lectura general. Con SELinux activo, revisar también las denegaciones y etiquetas aplicables.
+3. Configurar `MEDIA_X_ACCEL=false` y reiniciar Gunicorn en la ventana de ensayo. `collectstatic` se aplica a estáticos públicos y no cambia los adjuntos.
+4. Probar desde Nginx con una cuenta de la delegación, otra de una delegación distinta y una sesión anónima. La propia debe recibir 200 e imagen, la ajena 404, la anónima una redirección a acceso y la ubicación interna directa 404. Comprobar `Cache-Control: private, no-store`.
+5. Si se decide activar `MEDIA_X_ACCEL=true`, el trabajador Nginx también necesita lectura privada del árbol y permiso de paso en sus ancestros. Usar grupo o ACL dedicada para archivos existentes y nuevos, verificar las etiquetas SELinux y repetir las cuatro comprobaciones. Con un trabajador distinto del propietario y sin permiso de grupo, Nginx devuelve 403 aunque Django autorice.
+
+La entrega directa ocupa un trabajador Gunicorn mientras se transmite el archivo. Evaluar duración y concurrencia en el ensayo antes de habilitar delegación a Nginx. Mantener la autorización en Django en ambos modos.

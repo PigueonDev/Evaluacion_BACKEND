@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block titulo %}Resumen de la matriz · SGR{% endblock %}
 
@@ -20,6 +21,7 @@
     <div class="alert alert-info">No hay períodos creados. El Administrador puede cargarlos con <code>python manage.py cargar_matriz</code>.</div>
     {% else %}
     <p class="periodo-activo mb-4"><svg class="icono"><use href="#i-calendar"/></svg><span>{{ periodo.nombre }}: {{ periodo.fecha_inicio|date:"d/m/Y" }} al {{ periodo.fecha_termino|date:"d/m/Y" }} · {% if delegacion %}Delegación <strong>{{ delegacion.nombre }}</strong>{% else %}Todo el municipio{% endif %}</span></p>
+    <div id="indicadores-matriz" data-panel-actualizable>
     <div class="row g-3 mb-4">
         <div class="col-sm-6 col-lg-3"><div class="kpi"><span class="kpi-icono"><svg><use href="#i-clock"/></svg></span><div><span class="kpi-etiqueta">Objetivo al día de hoy</span><strong>{{ esperado|floatformat:1 }} %</strong></div></div></div>
         <div class="col-sm-6 col-lg-3"><div class="kpi kpi-verde"><span class="kpi-icono"><svg><use href="#i-chart"/></svg></span><div><span class="kpi-etiqueta">Promedio del equipo</span><strong>{{ equipo.promedio|floatformat:1 }} %</strong></div></div></div>
@@ -64,6 +66,8 @@
         </div>
     </div>
     <p class="small text-secondary mt-3 mb-0">Semáforo: verde si el total alcanza el objetivo al día; naranjo si llega al {{ periodo.umbral_ambar|floatformat:0 }} % de ese objetivo; rojo bajo ese umbral. Cada felicitación suma {{ periodo.bono_felicitacion|floatformat:0 }} puntos (máximo {{ periodo.maximo_felicitaciones }}) y cada reclamo descuenta {{ periodo.descuento_reclamo|floatformat:0 }}.</p>
+    </div>
     {% endif %}
 </section>
+<script src="{% static 'js/panel-indicadores.js' %}" defer></script>
 {% endblock %}

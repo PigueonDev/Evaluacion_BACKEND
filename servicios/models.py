@@ -4,6 +4,7 @@ from datetime import datetime
 
 from django.db import models
 from django.db.models import Count, Q
+from django.db.models.functions import Trim
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
 from django.contrib.auth import get_user_model
@@ -288,8 +289,8 @@ class ActividadQuerySet(models.QuerySet):
 			self.filter(estado="validada")
 			.exclude(tareas__realizada=False)
 			.exclude(funcionario__cargo__nombre__iexact="Delegado")
-			.exclude(solicitante="")
-			.exclude(telefono="")
+			.alias(solicitante_limpio=Trim("solicitante"), telefono_limpio=Trim("telefono"))
+			.exclude(Q(solicitante_limpio="") | Q(telefono_limpio=""))
 		)
 
 
@@ -353,11 +354,36 @@ class Actividad(models.Model):
 
 	@property
 	def tareas_completas(self):
-		return not self.tareas.filter(realizada=False).exists()
+		return all(tarea.realizada for tarea in self.tareas.all()) if "tareas" in getattr(
+			self, "_prefetched_objects_cache", {}
+		) else not self.tareas.filter(realizada=False).exists()
+
+	@cached_property
+	def motivos_sin_puntaje(self):
+		motivos = []
+		if self.estado != "validada":
+			motivos.append(f"Estado: {self.get_estado_display()}.")
+		if not self.tareas_completas:
+			motivos.append("Hay tareas preparatorias pendientes.")
+		if self.item.tipo_medicion == "sin_puntaje":
+			motivos.append("El ítem se registra sin puntaje.")
+		elif self.item.tipo_medicion == "tasa_tubo":
+			motivos.append("El ítem se mide por compromisos del Tubo.")
+		if self.funcionario.cargo.nombre.casefold() == "delegado":
+			motivos.append("La regla vigente excluye actividades del cargo Delegado.")
+		if not self.solicitante.strip(" "):
+			motivos.append("Falta el nombre del solicitante.")
+		if not self.telefono.strip(" "):
+			motivos.append("Falta el teléfono del solicitante.")
+		if not motivos and not Meta.objects.filter(periodo_id=self.periodo_id, item_id=self.item_id).filter(
+			Q(funcionario_id=self.funcionario_id) | Q(funcionario__isnull=True, cargo_id=self.funcionario.cargo_id)
+		).exists():
+			motivos.append("No hay una meta para este ítem, cargo o funcionario en el período.")
+		return motivos
 
 	@property
 	def puntua(self):
-		return self.estado == "validada" and self.tareas_completas
+		return not self.motivos_sin_puntaje
 
 	def clean(self):
 		errores = {}

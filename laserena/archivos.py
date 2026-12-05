@@ -69,7 +69,11 @@ def archivo_protegido(request, ruta):
         respuesta["X-Accel-Redirect"] = f"/media-protegida/{quote(ruta)}"
     else:
         opciones = {"content_type": tipo} if tipo else {}
-        respuesta = FileResponse(open(ruta_absoluta, "rb"), **opciones)
+        try:
+            archivo = open(ruta_absoluta, "rb")
+        except (FileNotFoundError, PermissionError, IsADirectoryError) as error:
+            raise Http404 from error
+        respuesta = FileResponse(archivo, **opciones)
     respuesta["Content-Disposition"] = f"{disposicion}; filename*=UTF-8''{quote(os.path.basename(ruta))}"
     respuesta["X-Content-Type-Options"] = "nosniff"
     patch_cache_control(respuesta, private=True, no_store=True)

@@ -24,7 +24,7 @@ from laserena.permisos import (
     solo_supervisor,
 )
 
-from .desempeno import resumen_equipo
+from .desempeno import periodo_del_panel, resumen_equipo
 from .graficos import barras, linea, por_semana
 from .personas import buscar_personas
 from .forms import ActividadForm, CasoForm, CompromisoForm, EvidenciaForm, GestionForm, RevisionEvidenciaForm, RevisionForm, TareaFormSet
@@ -68,6 +68,9 @@ def _delegacion_usuario(user):
 
 def _actividades_ambito(user):
     queryset = Actividad.objects.select_related("funcionario", "funcionario__delegacion", "funcionario__cargo", "item", "periodo", "compromiso")
+    perfil = perfil_funcionario(user)
+    if not es_administrador(user) and (perfil is None or not perfil.activo):
+        return queryset.none()
     return acotar_ambito(queryset, user, "funcionario__delegacion")
 
 
@@ -75,6 +78,9 @@ def _evidencias_ambito(user):
     queryset = Evidencia.objects.select_related(
         "actividad", "actividad__funcionario", "actividad__funcionario__delegacion", "actividad__item", "tarea", "autor",
     )
+    perfil = perfil_funcionario(user)
+    if not es_administrador(user) and (perfil is None or not perfil.activo):
+        return queryset.none()
     return acotar_ambito(queryset, user, "actividad__funcionario__delegacion")
 
 
@@ -170,22 +176,20 @@ def _contexto_semana(funcionario):
 
 @solo_administrador
 def panel_municipal(request):
+    hoy = timezone.localdate()
+    periodo = periodo_del_panel(hoy)
+    funcionarios = Funcionario.objects.filter(activo=True).select_related("cargo", "delegacion")
+    indicadores = {"periodo": periodo, "equipo": resumen_equipo(funcionarios, periodo, hoy) if periodo else None}
+    if request.GET.get("fragmento") == "equipo":
+        return render(request, "servicios/includes/equipo_indicadores.html", indicadores)
     actividades = _actividades_ambito(request.user)
     compromisos = _compromisos_ambito(request.user)
-    periodo = Periodo.objects.filter(estado="abierto").first()
     metas = Meta.objects.select_related("item", "periodo", "funcionario", "cargo")
     if periodo:
         metas = metas.filter(periodo=periodo)
-    perfil = perfil_de_ambito(request.user)
-    if perfil is not None:
-        metas = metas.filter(Q(funcionario__delegacion=perfil.delegacion) | Q(funcionario__isnull=True, cargo=perfil.cargo))
     delegaciones = Delegacion.objects.filter(activa=True)
-    funcionarios = Funcionario.objects.filter(activo=True)
-    if perfil is not None:
-        delegaciones = delegaciones.filter(pk=perfil.delegacion_id)
-        funcionarios = funcionarios.filter(delegacion=perfil.delegacion)
     contexto = {
-        "periodo": periodo,
+        **indicadores,
         "delegaciones": delegaciones.annotate(total_compromisos=Count("compromisos", filter=Q(compromisos__activo=True))),
         "total_funcionarios": funcionarios.count(),
         "total_actividades": actividades.count(),
@@ -413,13 +417,14 @@ def actividad_revisar(request, pk):
         messages.warning(request, "Decisión no válida.")
         return redirect("servicios:aprobaciones")
     try:
-        revisar_actividad(actividad, form.cleaned_data["decision"], request.user, form.cleaned_data["observacion"])
+        actividad = revisar_actividad(actividad, form.cleaned_data["decision"], request.user, form.cleaned_data["observacion"])
     except ValidationError as error:
         messages.warning(request, " ".join(error.messages))
     else:
         decision = form.cleaned_data["decision"]
         if decision == "aprobar":
-            messages.success(request, f"Actividad de {actividad.funcionario.nombre_completo} aprobada: ya suma a su cumplimiento si tiene nombre, teléfono y no es del delegado.")
+            detalle = " ".join(actividad.motivos_sin_puntaje) or "Entra en el cálculo de su meta."
+            messages.success(request, f"Actividad de {actividad.funcionario.nombre_completo} aprobada. {detalle}")
         elif decision == "solicitar":
             messages.success(request, "Se solicitaron más antecedentes. El funcionario puede completar el registro y reenviarlo.")
         else:
@@ -764,8 +769,10 @@ def resumen_matriz(request):
     """Hojas RESUMEN y SEMAFORO de la matriz: cumplimiento ponderado, semáforo y ranking por colaborador."""
     periodos = Periodo.objects.all()
     elegido = parametro_permitido(request, "periodo", {str(pk) for pk in periodos.values_list("pk", flat=True)})
-    periodo = periodos.filter(pk=elegido).first() if elegido else (periodos.filter(estado="abierto").first() or periodos.first())
+    periodo = periodos.filter(pk=elegido).first() if elegido else (periodo_del_panel(timezone.localdate()) or periodos.first())
     perfil = perfil_de_ambito(request.user)
+    if not es_administrador(request.user) and (perfil is None or not perfil.activo):
+        return render(request, "institucional/denegado.html", status=403)
     delegaciones = Delegacion.objects.filter(activa=True)
     if perfil is not None:
         delegacion = perfil.delegacion

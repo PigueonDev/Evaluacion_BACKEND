@@ -530,7 +530,7 @@ def tarea_marcar(request, pk, tarea_pk):
 
 @extend_schema(
     tags=["Actividades"], summary="Aprobar o rechazar una actividad (Supervisor)",
-    description="Solo se aprueba con todas las tareas realizadas. Para rechazar hay que indicar la observación. Una vez aprobada suma al cumplimiento de la matriz.",
+    description="Solo se aprueba con todas las tareas realizadas. Para rechazar hay que indicar la observación. Una vez aprobada entra en el cálculo si cumple los criterios del ítem, del solicitante y de la meta aplicable. Aprobar una fotografía es una operación independiente.",
     request=RevisionSerializer,
     examples=[OpenApiExample("Aprobar", value={"decision": "aprobar", "observacion": ""}, request_only=True),
               OpenApiExample("Rechazar", value={"decision": "rechazar", "observacion": "Falta la evidencia del taller."}, request_only=True)],

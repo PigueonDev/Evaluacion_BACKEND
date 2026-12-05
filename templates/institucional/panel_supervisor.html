@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block titulo %}Panel del Supervisor · SGR{% endblock %}
 
@@ -7,6 +8,7 @@
 
 <section class="container py-5">
     <p class="periodo-activo mb-4"><svg class="icono"><use href="#i-calendar"/></svg><span>{% if perfil %}Delegación <strong>{{ perfil.delegacion.nombre }}</strong> · {% endif %}Semana laboral {{ semana_inicio|date:"d/m" }} al {{ semana_fin|date:"d/m/Y" }}</span></p>
+    <div id="indicadores-aprobaciones" data-panel-actualizable>
     <div class="row g-3 mb-5">
         <div class="col-sm-6 col-lg-3"><div class="kpi kpi-ambar"><span class="kpi-icono"><svg><use href="#i-clock"/></svg></span><div><span class="kpi-etiqueta">Pendientes de aprobación</span><strong>{{ total_pendientes }}</strong></div></div></div>
         <div class="col-sm-6 col-lg-3"><div class="kpi"><span class="kpi-icono"><svg><use href="#i-check"/></svg></span><div><span class="kpi-etiqueta">Listas para aprobar</span><strong>{{ listas_para_aprobar }}</strong></div></div></div>
@@ -20,16 +22,10 @@
             <tbody>{% for actividad in pendientes %}<tr><td>{{ actividad.fecha|date:"d/m" }}</td><td>{{ actividad.solicitante|default:"Sin solicitante" }}</td><td>{{ actividad.funcionario.nombre_completo }}</td><td>{{ actividad.descripcion|truncatewords:8 }}</td><td>{{ actividad.tareas_realizadas }}/{{ actividad.total_tareas }}</td></tr>{% empty %}<tr><td colspan="5" class="text-center text-secondary py-4">No hay actividades pendientes esta semana.</td></tr>{% endfor %}</tbody>
         </table></div>
     </div>
+    </div>
     <div class="row g-4">
         <div class="col-lg-8">
-            <div class="panel-tabla h-100">
-                <div class="panel-tabla-encabezado d-flex justify-content-between align-items-center"><h2 class="h5 mb-0">Semáforo del equipo{% if periodo %} · {{ periodo.nombre }}{% endif %}</h2><a class="btn btn-primary btn-sm" href="{% url 'servicios:resumen_matriz' %}">Resumen de la matriz</a></div>
-                <div class="table-responsive"><table class="table tabla-municipal align-middle mb-0">
-                    <thead><tr><th>#</th><th>Colaborador</th><th>Cargo</th><th class="text-end">Total</th><th>Semáforo</th></tr></thead>
-                    <tbody>{% for fila in equipo.filas %}{% if fila.filas %}<tr><td>{{ fila.ranking }}</td><td>{{ fila.funcionario.nombre_completo }}{% if fila.alerta_rrhh %} <span class="badge text-bg-danger">RRHH</span>{% endif %}</td><td class="small">{{ fila.funcionario.cargo }}</td><td class="text-end">{{ fila.total|floatformat:1 }} %</td><td><span class="semaforo semaforo-{{ fila.semaforo }}">{% if fila.semaforo == 'ambar' %}Naranjo{% else %}{{ fila.semaforo|capfirst }}{% endif %}</span></td></tr>{% endif %}{% empty %}<tr><td colspan="5" class="text-center text-secondary py-4">Sin colaboradores con metas en el período abierto.</td></tr>{% endfor %}</tbody>
-                    {% if equipo %}<tfoot><tr><td colspan="5" class="small text-secondary">Promedio del equipo {{ equipo.promedio|floatformat:1 }} % (mínimo colectivo {{ periodo.umbral_colectivo|floatformat:0 }} %) · reclamos del período: {{ reclamos_periodo }}</td></tr></tfoot>{% endif %}
-                </table></div>
-            </div>
+            {% include "servicios/includes/equipo_indicadores.html" %}
         </div>
         <div class="col-lg-4">
             <article class="tarjeta-info h-100">
@@ -45,4 +41,5 @@
         </div>
     </div>
 </section>
+<script src="{% static 'js/panel-indicadores.js' %}" defer></script>
 {% endblock %}
