@@ -105,3 +105,39 @@ La prueba de interfaz requiere Playwright 1.65.3 con Chromium. Puede seleccionar
 | Prueba de interfaz en Chromium | 1 flujo aprobado en SQLite y 1 en MariaDB. Siete capturas generadas en SQLite. |
 | Compatibilidad con la pila documentada de EC2 | MariaDB 10.5.29, Python 3.11.18, Django 5.2.20 y Gunicorn 23.0.0 verificados en Amazon Linux 2023. |
 | Coherencia de modelos y migraciones | `makemigrations --check --dry-run` sin diferencias. |
+
+## Etapa 3 · Candidata para revisión municipal
+
+Fecha de cierre técnico: 5 de diciembre de 2026. Base de esta etapa: `529a803`. Todas las pruebas de esta etapa se ejecutaron con datos sintéticos y bases descartables.
+
+### Cambios y hallazgos
+
+| Área | Hallazgo | Corrección o decisión |
+| --- | --- | --- |
+| Swagger en EC2 | El servidor devolvía 403 al bundle de Swagger. El archivo recolectado tenía modo 0640 y Nginx registraba un error de lectura. | El almacenamiento de estáticos usa archivos 0644 y directorios 0755. Un `collectstatic` en destino limpio dejó el bundle en 0644 y un adjunto de prueba en 0640. La comprobación de la candidata se hizo en laboratorio. |
+| Tablas en móvil | axe detectó cuatro regiones desplazables sin acceso por teclado, en grupos, cartas, casos y ausencias. | Las cuatro pantallas tienen regiones desplazables con foco y nombre accesible. La repetición dejó cero detecciones automáticas en la muestra de 22 pantallas. |
+| Gráficos | La localización de números podía insertar coma decimal en atributos SVG. El nombre del gráfico solo identificaba la serie. | Los atributos geométricos usan formato SVG y las series incluyen una lista textual para tecnologías de asistencia. Se verificaron coordenadas y valores con la configuración es-cl. |
+| Permisos territoriales | Las pruebas cubren los tres perfiles, anónimos, cuentas sin perfil y operaciones acotadas por delegación. El catálogo de organizaciones y su historial de gobernanza aplican permisos por recurso, con alcance municipal. | Registrar el alcance existente del catálogo para revisión municipal. Las políticas sobre organizaciones, compromisos y actividades deben evaluarse según el recurso y la acción. |
+| Desempeño | El resumen de 20 personas con 600 actividades consumió 221 consultas por invocación en ambos motores. | Se registra la línea base reproducible. Falta medir la latencia del servicio en la infraestructura destinataria con su concurrencia y volumen previstos. |
+
+### Resultados de ejecución
+
+| Ejecución | Resultado |
+| --- | --- |
+| Suite SQLite | 205 aprobadas y 1 omitida por requerir bloqueo de fila. 160,610 s. |
+| Suite MariaDB 11.4.14 | 206 aprobadas. 209,822 s. |
+| Chromium y datos sintéticos | 22 de 22 casos propuestos aprobados en ambos motores. En SQLite se generaron 22 capturas, una por caso. También se aprobó el flujo transaccional de etapa 2 en ambos motores y se conservaron siete capturas adicionales. |
+| Accesibilidad y responsividad | 22 páginas en Chromium, con anchos alternados de 390 y 1366 px. Todas declararon idioma español y el documento no desbordó horizontalmente en la muestra. axe-core 4.10.3 pasó de cuatro detecciones de foco a cero en las reglas WCAG A/AA ejecutadas. Pendiente la revisión con lector de pantalla y zoom. |
+| Vectores matemáticos y gráfico | Tres pruebas aprobadas sin acceso a BD, con nueve vectores de cálculo, cuatro puntos de frontera del semáforo y una regresión de SVG en español. Las suites de ambos motores incluyen además las pruebas de metas, ausencias, reclamos, felicitaciones, emergencias y Tubo. |
+| Carga sintética | Siete tiempos por motor para el resumen de equipo. Mediana SQLite 178,91 ms y MariaDB 170,19 ms. Había otras pruebas en el entorno, por lo que las cifras describen las ejecuciones y no establecen una comparación de motores ni un objetivo de servicio. |
+| Concurrencia | Cinco repeticiones aprobadas en MariaDB de dos altas simultáneas para el último cupo. Cada ejecución comprobó una confirmación, un rechazo y siete filas finales. |
+| Migraciones y recuperación | Un ensayo de migración y reversión aprobado por motor. Sin diferencias de modelos y migraciones. En MariaDB, el dump y la restauración a una base vacía recuperaron 37 de 37 metas y 62 registros de migración. `migrate --check` aprobó en el destino restaurado. |
+
+### Pendientes de aceptación
+
+- Obtener la matriz municipal original anonimizada, con las fórmulas intactas, y cotejar sus resultados. Los ejemplos de esta entrega prueban el comportamiento del motor y el catálogo transcrito. La ponderación de Planificación y Gestión suma 85 %. Falta confirmar ese valor y el ajuste proporcional de emergencia y Tubo con la fuente municipal.
+- Ratificar el ingreso tardío justificado. La implementación exige una ejecución real declarada dentro de la semana laboral abierta y conserva su fecha, el ingreso sellado por el servidor y la revisión. Una exigencia municipal de ingreso el mismo día sin excepción sería incompatible con ese comportamiento.
+- Validar los 22 casos propuestos con el docente. Los casos originales se reportaron como observados y su detalle no está disponible. La propuesta incluye acceso, filtros, permisos y estados de pantalla. El flujo transaccional complementario aporta evidencia de cambios persistentes.
+- Validar en una instancia de ensayo el alcance de organizaciones y gobernanza, la experiencia con tecnologías de asistencia, el rendimiento al volumen previsto y la recuperación conjunta de la aplicación, la BD y los adjuntos.
+
+[Casos y capturas](evidencias/etapa3/README.md) · [Matriz de trazabilidad](docs/TRAZABILIDAD_ETAPA3.md) · [Instalación, migración, respaldo, recuperación y comprobaciones previas](docs/OPERACION_SGR.md) · [Registro de ejecuciones](evidencias/etapa3/ejecuciones.txt)

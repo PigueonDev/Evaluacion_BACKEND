@@ -16,7 +16,7 @@
         {% if perms.oficina.add_ausencia %}<a class="btn btn-success" href="{% url 'oficina:ausencia_registrar' %}"><svg class="icono"><use href="#i-plus"/></svg>Registrar ausencia</a>{% endif %}
     </div>
     <div class="panel-tabla">
-        <div class="table-responsive">
+        <div class="table-responsive" tabindex="0" role="region" aria-label="Ausencias">
             <table class="table tabla-municipal align-middle mb-0">
                 <thead><tr><th>Funcionario</th><th>Desde</th><th>Hasta</th><th>Días</th><th>Motivo</th><th>Estado</th><th class="text-end">Detalle</th></tr></thead>
                 <tbody>
