@@ -2,6 +2,8 @@ import os
 import re
 import shutil
 import tempfile
+from institucional.models import Territorio
+
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -36,7 +38,7 @@ class AccesoFuncionariosTest(TestCase):
 		cache.clear()
 		self.admin = crear_usuario("admin-demo", GRUPO_ADMINISTRADOR)
 		self.vecino = crear_usuario("vecino-demo")
-		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio="Centro histórico", enfoque="Demo")
+		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio=Territorio.desde_texto("Centro histórico"), enfoque="Demo")
 		self.cargo = Cargo.objects.create(nombre="Gestor")
 
 	def test_paginas_publicas_muestran_boton_de_acceso(self):
@@ -206,6 +208,46 @@ class SeguridadSitioTest(TestCase):
 			self.assertEqual(respuesta.status_code, 200)
 			self.assertIn("attachment", respuesta["Content-Disposition"])
 
+	def test_descarga_de_adjuntos_respeta_delegacion_y_titularidad(self):
+		from datetime import date
+
+		from oficina.models import Reconocimiento
+		from servicios.models import Actividad, Evidencia, ItemMedicion, Periodo
+
+		cargo = Cargo.objects.create(nombre="Cargo QA")
+		centro = Delegacion.objects.create(nombre="Delegación A", slug="qa-a", territorio=Territorio.desde_texto("Zona A"))
+		norte = Delegacion.objects.create(nombre="Delegación B", slug="qa-b", territorio=Territorio.desde_texto("Zona B"))
+		titular = crear_usuario("titular-qa", GRUPO_ADMINISTRATIVO, centro, cargo)
+		colega = crear_usuario("colega-qa", GRUPO_ADMINISTRATIVO, centro, cargo)
+		otro = crear_usuario("supervisor-b", GRUPO_SUPERVISOR, norte, cargo)
+		sin_ficha = crear_usuario("sin-ficha", GRUPO_SUPERVISOR)
+		fecha = date(2026, 6, 17)
+		periodo = Periodo.objects.create(nombre="QA", fecha_inicio=fecha, fecha_termino=fecha)
+		actividad = Actividad.objects.create(
+			funcionario=titular.perfil_sgr, item=ItemMedicion.objects.create(codigo="QA", nombre="Prueba"),
+			periodo=periodo, fecha=fecha, descripcion="Prueba", accion="Verificar",
+		)
+		evidencia = Evidencia.objects.create(actividad=actividad, autor=titular, archivo="evidencias/acta.pdf")
+		ruta = "reconocimientos/prueba.pdf"
+		os.makedirs(os.path.join(self.directorio, "reconocimientos"))
+		with open(os.path.join(self.directorio, ruta), "wb") as archivo:
+			archivo.write(b"%PDF-1.4 fixture")
+		Reconocimiento.objects.create(
+			tipo="felicitacion", funcionario=titular.perfil_sgr, periodo=periodo,
+			fecha=fecha, registrado_por=self.admin, respaldo=ruta, usuario_nombre="Caso sintético",
+		)
+		with self.settings(MEDIA_ROOT=self.directorio, MEDIA_X_ACCEL=False):
+			for usuario, esperado_evidencia, esperado_respaldo in (
+				(titular, 200, 200), (colega, 200, 404), (otro, 404, 404), (sin_ficha, 404, 404),
+			):
+				with self.subTest(usuario=usuario.username):
+					self.client.force_login(usuario)
+					respuesta = self.client.get(evidencia.archivo.url)
+					self.assertEqual(respuesta.status_code, esperado_evidencia)
+					if esperado_evidencia == 200:
+						self.assertIn("no-store", respuesta["Cache-Control"])
+					self.assertEqual(self.client.get(f"/media/{ruta}").status_code, esperado_respaldo)
+
 	def test_evidencias_bloquean_salto_de_directorio(self):
 		self.client.force_login(self.admin)
 		with self.settings(MEDIA_ROOT=self.directorio, MEDIA_X_ACCEL=False):
@@ -238,7 +280,7 @@ class SeguridadSitioTest(TestCase):
 class PerfilesYMantenedorUsuariosTest(TestCase):
 	def setUp(self):
 		cache.clear()
-		self.centro = Delegacion.objects.create(nombre="Centro admin", slug="centro-admin", territorio="Centro", enfoque="Demo")
+		self.centro = Delegacion.objects.create(nombre="Centro admin", slug="centro-admin", territorio=Territorio.desde_texto("Centro"), enfoque="Demo")
 		self.cargo = Cargo.objects.create(nombre="Gestor admin")
 		self.admin = crear_usuario("admin-local", GRUPO_ADMINISTRADOR, self.centro, self.cargo)
 		self.client.force_login(self.admin)

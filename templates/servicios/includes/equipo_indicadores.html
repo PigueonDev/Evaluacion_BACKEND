@@ -1,0 +1,21 @@
+<div class="panel-tabla mb-4" id="indicadores-equipo" data-panel-actualizable{% if fragmento_equipo %} data-panel-fragmento="equipo"{% endif %}>
+    <div class="panel-tabla-encabezado d-flex flex-wrap justify-content-between gap-2">
+        <h2 class="h5 mb-0">Cumplimiento por funcionario{% if periodo %} · {{ periodo.nombre }}{% endif %}</h2>
+        <a class="btn btn-primary btn-sm" href="{% url 'servicios:resumen_matriz' %}">Resumen de la matriz</a>
+    </div>
+    <div class="table-responsive" tabindex="0" role="region" aria-label="Cumplimiento por funcionario">
+        <table class="table tabla-municipal align-middle mb-0">
+            <thead><tr><th>Posición</th><th>Funcionario</th><th>Delegación</th><th>Registradas</th><th>Pendientes</th><th>Aprobadas</th><th>Rechazadas</th><th>Puntuables</th><th>Cumplimiento</th></tr></thead>
+            <tbody>
+                {% for fila in equipo.filas %}
+                    <tr data-funcionario="{{ fila.funcionario.pk }}">
+                        <td>{{ fila.ranking|default:"—" }}</td><th scope="row">{{ fila.funcionario.nombre_completo }}<br><small>{{ fila.funcionario.cargo }}</small></th><td>{{ fila.funcionario.delegacion }}</td>
+                        <td>{{ fila.ingresos }}</td><td>{{ fila.pendientes }}</td><td>{{ fila.aprobadas }}</td><td>{{ fila.rechazadas }}</td><td>{{ fila.puntuables }}</td>
+                        <td>{% if fila.filas %}<span class="semaforo semaforo-{{ fila.semaforo }}">{{ fila.total|floatformat:1 }} % · {% if fila.semaforo == "ambar" %}Naranjo{% else %}{{ fila.semaforo|capfirst }}{% endif %}</span>{% else %}Sin metas{% endif %}{% if fila.alerta_rrhh %} <span class="badge text-bg-danger">RRHH</span>{% endif %}</td>
+                    </tr>
+                {% empty %}<tr><td colspan="9">No hay funcionarios para el período mostrado.</td></tr>{% endfor %}
+            </tbody>
+            {% if equipo %}<tfoot><tr><td colspan="9">Promedio del equipo {{ equipo.promedio|floatformat:1 }} % · mínimo colectivo {{ periodo.umbral_colectivo|floatformat:0 }} %{% if reclamos_periodo != None %} · reclamos del período: {{ reclamos_periodo }}{% endif %}</td></tr></tfoot>{% endif %}
+        </table>
+    </div>
+</div>

@@ -1,6 +1,10 @@
 from django import forms
+from django.db import transaction
+from django.db.models import Q
 
-from .models import OrganizacionComunitaria
+from institucional.models import Territorio
+
+from .models import OrganizacionComunitaria, conservar_registro_declarado
 
 
 class OrganizacionForm(forms.ModelForm):
@@ -24,15 +28,12 @@ class OrganizacionForm(forms.ModelForm):
 
 	def __init__(self, *args, **kwargs):
 		super().__init__(*args, **kwargs)
-		from institucional.models import Territorio
-
-		from .models import TERRITORIOS
-
-		opciones = list(Territorio.objects.filter(activo=True).order_by("nombre").values_list("codigo", "nombre")) or list(TERRITORIOS)
-		actual = getattr(self.instance, "territorio", "")
-		if actual and actual not in dict(opciones):
-			opciones.append((actual, actual))
-		self.fields["territorio"].choices = opciones
+		campo = self.fields["territorio"]
+		campo.queryset = Territorio.objects.filter(Q(activo=True) | Q(pk=self.instance.territorio_id))
+		campo.to_field_name = "codigo"
+		if self.instance.territorio_id:
+			self.initial["territorio"] = self.instance.territorio.codigo
+		campo.empty_label = None
 		for nombre in ("fecha_constitucion", "fecha_inscripcion"):
 			self.fields[nombre].input_formats = ["%Y-%m-%d"]
 		for campo in self.fields.values():
@@ -46,3 +47,10 @@ class OrganizacionForm(forms.ModelForm):
 		if repetidas.exists():
 			raise forms.ValidationError("Ya existe una organización con ese nombre.")
 		return nombre
+
+	@transaction.atomic
+	def save(self, commit=True):
+		organizacion = super().save(commit=commit)
+		if commit:
+			conservar_registro_declarado(organizacion)
+		return organizacion

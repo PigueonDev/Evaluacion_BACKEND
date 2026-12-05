@@ -29,8 +29,7 @@ from laserena.permisos import (
 from oficina.models import Carta
 from oficina.views import _cartas_visibles
 from servicios.models import Actividad, TareaPreparatoria
-from servicios.reglas import semana_abierta
-from servicios.transacciones import marcar_tarea, revisar_actividad
+from servicios.transacciones import anular_actividad, marcar_tarea, revisar_actividad
 from servicios.views import _actividades_ambito
 
 from .errores import cuerpo_error
@@ -451,7 +450,7 @@ PARAMETROS_ACTIVIDADES = [
 @extend_schema(
     methods=["POST"], tags=["Actividades"], summary="Registrar actividad (transacción)",
     description="Guarda la actividad, sus tareas preparatorias y la auditoría en una sola transacción atómica, que bloquea la ficha del funcionario para que dos registros simultáneos no superen el cupo diario. "
-                "Reglas: día hábil de la semana en curso, sin fechas futuras, máximo 7 actividades por día, período abierto, ítem del cargo. "
+                "Reglas: día computable de la semana en curso, sin fechas futuras, máximo 7 actividades por día, período abierto, ítem del cargo. El ingreso posterior a la ejecución exige una justificación. "
                 "Si una regla falla no se guarda nada. Lo registra el Administrativo (para sí mismo) o el Administrador (indicando `funcionario`).",
     request=ActividadEntradaSerializer,
     examples=[OpenApiExample("Actividad con tareas", value=EJEMPLO_ACTIVIDAD, request_only=True)],
@@ -506,14 +505,7 @@ def actividad_detalle(request, pk):
         serializer.save()
         return Response(salida(Actividad.objects.get(pk=pk)).data)
 
-    if not semana_abierta(actividad.fecha):
-        return Response(cuerpo_error(400, "La semana laboral de esta actividad ya cerró: queda bloqueada."), status=status.HTTP_400_BAD_REQUEST)
-    if actividad.estado == "validada":
-        return Response(cuerpo_error(400, "Una actividad aprobada no se anula."), status=status.HTTP_400_BAD_REQUEST)
-    if actividad.estado == "anulada":
-        return Response(cuerpo_error(400, "La actividad ya estaba anulada."), status=status.HTTP_400_BAD_REQUEST)
-    actividad.estado = "anulada"
-    actividad.save(update_fields=["estado"])
+    actividad = anular_actividad(actividad, request.user)
     return Response(salida(actividad).data)
 
 
@@ -538,7 +530,7 @@ def tarea_marcar(request, pk, tarea_pk):
 
 @extend_schema(
     tags=["Actividades"], summary="Aprobar o rechazar una actividad (Supervisor)",
-    description="Solo se aprueba con todas las tareas realizadas. Para rechazar hay que indicar la observación. Una vez aprobada suma al cumplimiento de la matriz.",
+    description="Solo se aprueba con todas las tareas realizadas. Para rechazar hay que indicar la observación. Una vez aprobada entra en el cálculo si cumple los criterios del ítem, del solicitante y de la meta aplicable. Aprobar una fotografía es una operación independiente.",
     request=RevisionSerializer,
     examples=[OpenApiExample("Aprobar", value={"decision": "aprobar", "observacion": ""}, request_only=True),
               OpenApiExample("Rechazar", value={"decision": "rechazar", "observacion": "Falta la evidencia del taller."}, request_only=True)],

@@ -5,10 +5,17 @@ Cumplimiento total = Σ (ponderador × cumplimiento del ítem)
 acotado entre 0 % y el tope del colaborador (150 %).
 """
 
-from django.db.models import Max
+from datetime import timedelta
+
+from django.db.models import Count, Max, Q
 from django.utils import timezone
 
-from .models import Actividad, Meta
+from .models import Actividad, Meta, Periodo
+
+
+def periodo_del_panel(hoy):
+	periodos = Periodo.objects.filter(estado="abierto")
+	return periodos.filter(fecha_inicio__lte=hoy, fecha_termino__gte=hoy).first() or periodos.first()
 
 
 def metas_vigentes(funcionario, periodo):
@@ -50,25 +57,35 @@ def alerta_rrhh(funcionario, periodo):
 
 def resumen_funcionario(funcionario, periodo, hoy=None):
 	hoy = hoy or timezone.localdate()
+	metas = metas_vigentes(funcionario, periodo)
+	actividades = Actividad.objects.filter(funcionario=funcionario, periodo=periodo)
+	items_contables = [meta.item_id for meta in metas if meta.item.tipo_medicion in ("conteo", "emergencia")]
+	avances = dict(actividades.puntuables().filter(item_id__in=items_contables).order_by().values_list("item_id").annotate(total=Count("pk")))
 	filas = []
-	for meta in metas_vigentes(funcionario, periodo):
-		cumplimiento = meta.cumplimiento
+	for meta in metas:
+		avance = meta.avance_aprobado if meta.item.tipo_medicion == "tasa_tubo" else avances.get(meta.item_id, 0)
+		cumplimiento = meta.calcular_cumplimiento(avance)
 		filas.append({
 			"meta": meta,
-			"avance": meta.avance_aprobado,
+			"avance": avance,
 			"cumplimiento": cumplimiento,
 			"ponderado": float(meta.ponderador) * cumplimiento / 100,
-			"semaforo": meta.semaforo(hoy),
+			"semaforo": periodo.semaforo(cumplimiento, hoy),
 		})
 	gestion = sum(fila["ponderado"] for fila in filas)
 	felicitaciones, reclamos = _contar_reconocimientos(funcionario, periodo)
 	bono = min(felicitaciones, periodo.maximo_felicitaciones) * float(periodo.bono_felicitacion)
 	descuento = reclamos * float(periodo.descuento_reclamo)
 	total = max(0.0, min(gestion + bono - descuento, float(periodo.tope_cumplimiento)))
-	ingresos = Actividad.objects.filter(funcionario=funcionario, periodo=periodo).exclude(estado="anulada")
-	ultimo = ingresos.aggregate(ultimo=Max("fecha"))["ultimo"]
+	ingresos = actividades.exclude(estado="anulada")
+	conteos = ingresos.aggregate(
+		ultima_ejecucion=Max("fecha"), ultimo_ingreso=Max("creada_en"), cantidad=Count("pk"),
+		pendientes=Count("pk", filter=Q(estado__in=("pendiente", "antecedentes"))),
+		aprobadas=Count("pk", filter=Q(estado="validada")), rechazadas=Count("pk", filter=Q(estado="rechazada")),
+	)
+	ultimo = timezone.localtime(conteos["ultimo_ingreso"]).date() if conteos["ultimo_ingreso"] else None
+	cantidad = conteos["cantidad"]
 	transcurridos = periodo.dias_transcurridos(hoy)
-	cantidad = ingresos.count()
 	return {
 		"funcionario": funcionario,
 		"filas": filas,
@@ -82,9 +99,14 @@ def resumen_funcionario(funcionario, periodo, hoy=None):
 		"esperado": periodo.avance_esperado(hoy),
 		"semaforo": periodo.semaforo(total, hoy) if filas else "sin_metas",
 		"cumple_minimo": total >= float(periodo.umbral_colectivo),
+		"ultima_ejecucion": conteos["ultima_ejecucion"],
 		"ultimo_ingreso": ultimo,
-		"dias_sin_ingreso": (hoy - ultimo).days if ultimo else None,
+		"dias_sin_ingreso": periodo.contar_dias_laborales(ultimo + timedelta(days=1), hoy) if ultimo else None,
 		"ingresos": cantidad,
+		"pendientes": conteos["pendientes"],
+		"aprobadas": conteos["aprobadas"],
+		"rechazadas": conteos["rechazadas"],
+		"puntuables": sum(avances.values()),
 		"ingresos_diarios": cantidad / transcurridos if transcurridos else 0,
 		"alerta_rrhh": alerta_rrhh(funcionario, periodo),
 	}

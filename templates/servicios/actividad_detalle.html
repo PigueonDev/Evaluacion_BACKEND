@@ -12,7 +12,10 @@
         {% if actividad.codigo_verificador %}<p class="mb-1"><span class="small text-secondary">Código verificador de la matriz</span> <code class="fs-5">{{ actividad.codigo_verificador }}</code></p>{% endif %}
         <p class="codigo-evidencia mb-4">{{ actividad.codigo_evidencia }}</p>
         <dl class="ficha-datos">
-            <div><dt>Fecha</dt><dd>{{ actividad.fecha|date:"d/m/Y" }}</dd></div>
+            <div><dt>Fecha de ejecución</dt><dd>{{ actividad.fecha|date:"d/m/Y" }}</dd></div>
+            <div><dt>Fecha de ingreso</dt><dd>{{ actividad.creada_en|date:"d/m/Y H:i" }}</dd></div>
+            <div><dt>Fecha de aprobación</dt><dd>{{ actividad.aprobada_en|date:"d/m/Y H:i"|default:"Sin fecha de aprobación registrada" }}</dd></div>
+            {% if actividad.motivo_ingreso_tardio %}<div><dt>Justificación de ingreso tardío</dt><dd>{{ actividad.motivo_ingreso_tardio }}</dd></div>{% endif %}
             <div><dt>Período</dt><dd>{{ actividad.periodo.nombre }} ({{ actividad.periodo.get_estado_display }})</dd></div>
             <div><dt>Funcionario</dt><dd>{{ actividad.funcionario.nombre_completo }}</dd></div>
             <div><dt>Delegación</dt><dd>{{ actividad.funcionario.delegacion.nombre }}</dd></div>
@@ -25,7 +28,7 @@
             <div><dt>Derivado a</dt><dd>{{ actividad.derivado_a|default:"Sin derivación" }}</dd></div>
             <div><dt>Ingreso al tubo</dt><dd>{% if actividad.compromiso %}{{ actividad.compromiso.solicitante }} · {{ actividad.compromiso.fecha_comprometida|date:"d/m/Y" }}{% else %}Sin compromiso asociado{% endif %}</dd></div>
             <div><dt>Estado</dt><dd><span class="estado estado-{{ actividad.estado }}">{{ actividad.get_estado_display }}</span></dd></div>
-            <div><dt>Suma al cumplimiento</dt><dd>{% if actividad.puntua %}Sí{% else %}No: requiere todas las tareas realizadas y la aprobación del Supervisor{% endif %}</dd></div>
+            <div><dt>Suma al cumplimiento</dt><dd>{% if actividad.puntua %}Entra en el cálculo de la meta{% else %}{{ actividad.motivos_sin_puntaje|join:" " }}{% endif %}</dd></div>
             {% if actividad.revisada_por %}<div><dt>Revisión</dt><dd>{{ actividad.revisada_por.get_full_name|default:actividad.revisada_por.username }} · {{ actividad.revisada_en|date:"d/m/Y H:i" }}{% if actividad.observacion_revision %} — {{ actividad.observacion_revision }}{% endif %}</dd></div>{% endif %}
         </dl>
         <h2 class="h5 mt-4">Tareas preparatorias ({{ actividad.tareas_realizadas }} de {{ actividad.total_tareas }} realizadas)</h2>

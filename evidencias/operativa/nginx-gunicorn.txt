@@ -1,0 +1,17 @@
+640 media/evidencias/2026/12/historica.png
+640 media/evidencias/2026/12/nueva.png
+accel nueva.png 403 text/html
+accel historica.png 403 text/html
+stream nueva.png 200 image/png
+stream otra delegación 404
+stream coordinación 200
+stream acceso interno 404 anónimo 302
+stream historica.png 200 image/png
+stream otra delegación 404
+stream coordinación 200
+stream acceso interno 404 anónimo 302
+2026/12/05 18:55:12 [error] 36#36: *24 open() "/private-media/evidencias/2026/12/nueva.png" failed (13: Permission denied)
+2026/12/05 18:55:12 [error] 36#36: *19 open() "/private-media/evidencias/2026/12/historica.png" failed (13: Permission denied)
+2026/12/05 18:55:12 [error] 36#36: *33 open() "/private-media/evidencias/2026/12/nueva.png" failed (13: Permission denied)
+2026/12/05 18:55:12 [error] 36#36: *33 open() "/private-media/evidencias/2026/12/historica.png" failed (13: Permission denied)
+nginx version: nginx/1.31.10

@@ -16,6 +16,7 @@
             <td>{% if periodo.estado == "abierto" %}<span class="badge text-bg-success">Abierto</span>{% else %}<span class="badge text-bg-secondary">Cerrado</span>{% endif %}</td>
             <td class="text-end text-nowrap">
                 <a class="btn btn-outline-primary btn-sm" href="{% url 'institucional:trimestre_metas' periodo.pk %}">Metas por funcionario</a>
+                <a class="btn btn-outline-primary btn-sm" href="{% url 'institucional:calendario_periodo' periodo.pk %}">Calendario laboral</a>
                 <form class="d-inline" method="post" action="{% url 'institucional:trimestre_estado' periodo.pk %}">
                     {% csrf_token %}
                     {% if periodo.estado == "abierto" %}

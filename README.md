@@ -38,7 +38,7 @@ curl -s http://127.0.0.1:8000/api/cartas/ -H "Authorization: Bearer <access>"
 Integrantes: Cristhopher Rubio y Rodrigo Maximiliano Álvarez Montero.
 
 ## Requisitos
-- Python 3.9 o superior
+- Python 3.11 o superior
 - SQLite para desarrollo local o MariaDB/MySQL para EC2
 
 ## Instalación y ejecución
@@ -171,7 +171,7 @@ echo "\$cfg['LoginCookieValidity'] = 1800;" | sudo tee -a /usr/share/phpmyadmin/
 6. **Actualizaciones:** `sudo dnf upgrade -y` y `pip install -U -r requirements.txt` cada cierto tiempo.
 
 ## Librería externa
-Además de Django se usa **WhiteNoise** para servir archivos estáticos y **Pillow** para generar las imágenes institucionales locales. La API usa **djangorestframework 3.15.2**, **djangorestframework-simplejwt 5.3.1**, **drf-spectacular 0.27.2** (con **drf-spectacular-sidecar**, para servir Swagger sin CDN), **openpyxl** y **reportlab 4.2.5**, versiones compatibles con Python 3.9 y Django 4.2.
+Además de Django se usa **WhiteNoise** para servir archivos estáticos y **Pillow** para generar las imágenes institucionales locales. La API usa **djangorestframework 3.18.3**, **djangorestframework-simplejwt 5.5.1**, **drf-spectacular 0.27.2** (con **drf-spectacular-sidecar**, para servir Swagger sin CDN), **openpyxl** y **reportlab 4.2.5**, versiones compatibles con Python 3.11 o superior y Django 5.2 LTS.
 
 ## Datos y dominio SGR
 
@@ -189,7 +189,7 @@ Copia `.env.example` como `.env`. Para MariaDB/MySQL usa `DB_ENGINE=mysql` y com
 
 ```bash
 sudo dnf update -y
-sudo dnf install -y python3 python3-pip git mariadb105-server nginx
+sudo dnf install -y python3.11 python3.11-pip git mariadb105-server nginx
 sudo systemctl enable --now mariadb
 sudo mysql_secure_installation
 mysql -u root -p
@@ -200,7 +200,7 @@ En MariaDB crea una base y un usuario de aplicación, luego configura `.env` con
 ```bash
 git clone URL_DEL_REPOSITORIO
 cd gestion_municipal_delegacion
-python3 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
@@ -210,6 +210,8 @@ python manage.py importar_jjvv datos/base-datos-jjvv-sin-verificar.xlsx
 python manage.py collectstatic --noinput
 gunicorn --bind 0.0.0.0:8000 laserena.wsgi:application
 ```
+
+Amazon Linux 2023 conserva Python 3.9 como intérprete del sistema. Crea la aplicación con `python3.11` y verifica `.venv/bin/python --version` antes de migrar. En un servidor existente que todavía usa Python 3.9, prepara un entorno nuevo para revisión antes de cambiar el servicio systemd.
 
 En el grupo de seguridad de EC2 permite SSH (22) y HTTP (80). Para una ejecución persistente, configura Gunicorn como servicio systemd y usa Nginx como proxy inverso. No publiques el puerto de desarrollo en producción.
 

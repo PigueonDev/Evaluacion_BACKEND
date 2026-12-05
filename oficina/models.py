@@ -180,7 +180,7 @@ class Ausencia(models.Model):
 
 	@property
 	def dias(self):
-		return (self.fecha_termino - self.fecha_inicio).days + 1
+		return self.periodo.contar_dias_laborales(self.fecha_inicio, self.fecha_termino)
 
 
 class AjusteMeta(models.Model):

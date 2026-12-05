@@ -32,7 +32,7 @@ from laserena.seguridad import ip_cliente
 from oficina.models import Ausencia, BeneficioNino, Carta, Reconocimiento
 from organizaciones.models import OrganizacionComunitaria
 from servicios.models import Actividad, Auditoria, Caso, Compromiso, Evidencia, ItemMedicion, Meta, Periodo, Servicio
-from servicios.desempeno import resumen_equipo, resumen_funcionario
+from servicios.desempeno import periodo_del_panel, resumen_equipo, resumen_funcionario
 from servicios.reglas import MAXIMO_ACTIVIDADES_POR_DIA, fin_semana_laboral, inicio_semana
 
 from .claves import clave_temporal_pendiente, marcar_clave_temporal
@@ -161,9 +161,11 @@ def mi_panel(request):
     perfil = perfil_funcionario(request.user)
     hoy = timezone.localdate()
     semana = inicio_semana(hoy)
-    periodo = Periodo.objects.filter(estado="abierto").first()
+    periodo = periodo_del_panel(hoy)
     contexto = {"perfil": perfil, "periodo": periodo, "semana_inicio": semana, "semana_fin": fin_semana_laboral(hoy), "pagina_activa": "mi_panel"}
     if grupo == GRUPO_SUPERVISOR:
+        if perfil is None or not perfil.activo:
+            return render(request, "institucional/denegado.html", status=403)
         actividades = Actividad.objects.select_related("funcionario", "item").prefetch_related("tareas")
         compromisos = Compromiso.objects.filter(activo=True)
         equipo = Funcionario.objects.filter(activo=True).select_related("cargo", "delegacion")
@@ -189,8 +191,8 @@ def mi_panel(request):
         return render(request, "institucional/panel_supervisor.html", contexto)
     actividades = Actividad.objects.none()
     desempeno = None
-    if perfil is not None:
-        actividades = Actividad.objects.filter(funcionario=perfil).select_related("item").prefetch_related("tareas")
+    if perfil is not None and perfil.activo:
+        actividades = Actividad.objects.filter(funcionario=perfil).select_related("item", "funcionario__cargo").prefetch_related("tareas")
         if periodo:
             desempeno = resumen_funcionario(perfil, periodo, hoy)
     contexto.update({
@@ -210,9 +212,14 @@ def mi_panel(request):
 @solo_administrador
 def panel(request):
     """Dashboard del Administrador: vista global, mantenedores y transacciones."""
+    hoy = timezone.localdate()
+    periodo = periodo_del_panel(hoy)
+    funcionarios = Funcionario.objects.filter(activo=True).select_related("cargo", "delegacion")
+    indicadores = {"periodo": periodo, "equipo": resumen_equipo(funcionarios, periodo, hoy) if periodo else None}
+    if request.GET.get("fragmento") == "equipo":
+        return render(request, "servicios/includes/equipo_indicadores.html", indicadores)
     base = settings.PHPMYADMIN_URL
     db = settings.PHPMYADMIN_DB
-    hoy = timezone.localdate()
     semana = inicio_semana(hoy)
     usuarios_por_grupo = dict(Group.objects.filter(name__in=GRUPOS_SGR).annotate(total=Count("user")).values_list("name", "total"))
     organizaciones = dict(OrganizacionComunitaria.objects.values_list("estado").annotate(total=Count("id")))
@@ -220,6 +227,7 @@ def panel(request):
     beneficios = dict(BeneficioNino.objects.values_list("estado").annotate(total=Count("id")))
     actividades = dict(Actividad.objects.filter(fecha__gte=semana).values_list("estado").annotate(total=Count("id")))
     contexto = {
+        **indicadores,
         "usuarios_por_grupo": [(nombre, usuarios_por_grupo.get(nombre, 0)) for nombre in GRUPOS_SGR],
         "total_usuarios": User.objects.filter(is_active=True).count(),
         "organizaciones": [(etiqueta, organizaciones.get(codigo, 0)) for codigo, etiqueta in OrganizacionComunitaria.ESTADOS],

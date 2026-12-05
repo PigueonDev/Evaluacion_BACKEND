@@ -4,7 +4,7 @@ from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from rest_framework.request import Request
 
-from institucional.models import Cargo, Delegacion, Funcionario
+from institucional.models import Cargo, Delegacion, Funcionario, Territorio
 from laserena.permisos import (
     GRUPO_ADMINISTRADOR,
     GRUPO_ADMINISTRATIVO,
@@ -93,7 +93,7 @@ ACCESO_API = {
 class BasePermisos(TestCase):
     @classmethod
     def setUpTestData(cls):
-        delegacion = Delegacion.objects.create(nombre="Centro", slug="centro", territorio="Centro", enfoque="-")
+        delegacion = Delegacion.objects.create(nombre="Centro", slug="centro", territorio=Territorio.desde_texto("Centro"), enfoque="-")
         cargo = Cargo.objects.create(nombre="Territorial", perfil=GRUPO_ADMINISTRATIVO)
         cls.cuentas = {}
         for perfil in GRUPOS_SGR:

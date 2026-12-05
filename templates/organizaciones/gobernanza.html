@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block titulo %}Membresías y directivas · SGR{% endblock %}
+{% block contenido %}
+<section class="container py-5">
+    <a href="{% url 'organizaciones:detalle' organizacion.pk %}">Volver a la organización</a>
+    <h1 class="mt-3">Membresías y directivas · {{ organizacion }}</h1>
+    {% if perms.organizaciones.change_organizacioncomunitaria %}
+    <div class="d-flex gap-2 flex-wrap mb-4">
+        <a class="btn btn-outline-primary" href="{% url 'organizaciones:gobernanza_nueva' organizacion.pk 'integrante' %}">Agregar integrante</a>
+        <a class="btn btn-outline-primary" href="{% url 'organizaciones:gobernanza_nueva' organizacion.pk 'membresia' %}">Agregar membresía</a>
+        <a class="btn btn-outline-primary" href="{% url 'organizaciones:gobernanza_nueva' organizacion.pk 'directiva' %}">Registrar directiva</a>
+        <a class="btn btn-outline-primary" href="{% url 'organizaciones:gobernanza_nueva' organizacion.pk 'nombramiento' %}">Registrar nombramiento</a>
+    </div>
+    {% endif %}
+    <h2 class="h4">Integrantes registrados</h2>
+    <ul class="list-group mb-4">
+        {% for integrante in integrantes %}<li class="list-group-item">{{ integrante.referencia }}</li>{% empty %}<li class="list-group-item">Sin integrantes registrados.</li>{% endfor %}
+    </ul>
+    <h2 class="h4">Membresías</h2>
+    <ul class="list-group mb-4">
+        {% for fila in membresias %}
+        <li class="list-group-item">{{ fila.integrante }} · {{ fila.fecha_inicio|date:"d/m/Y" }} a {{ fila.fecha_termino|date:"d/m/Y"|default:"sin término informado" }}
+            {% if perms.organizaciones.change_organizacioncomunitaria %}<a class="ms-2" href="{% url 'organizaciones:gobernanza_editar' organizacion.pk 'membresia' fila.pk %}">Editar vigencia</a>{% endif %}
+        </li>
+        {% empty %}<li class="list-group-item">Sin membresías documentadas.</li>{% endfor %}
+    </ul>
+    <h2 class="h4">Directivas</h2>
+    <ul class="list-group mb-4">
+        {% for fila in directivas %}
+        <li class="list-group-item">{{ fila }}
+            {% if fila.fecha_inicio %} · {{ fila.fecha_inicio|date:"d/m/Y" }} a {{ fila.fecha_termino|date:"d/m/Y" }}{% else %} · Sin vigencia documentada{% endif %}
+            {% if fila.fecha_inicio and fila.fecha_inicio <= hoy and fila.fecha_termino >= hoy %}<span class="badge text-bg-success">Vigente</span>{% endif %}
+            {% if perms.organizaciones.change_organizacioncomunitaria %}<a class="ms-2" href="{% url 'organizaciones:gobernanza_editar' organizacion.pk 'directiva' fila.pk %}">Editar vigencia</a>{% endif %}
+        </li>
+        {% empty %}<li class="list-group-item">Sin directivas registradas.</li>{% endfor %}
+    </ul>
+    <h2 class="h4">Nombramientos</h2>
+    <ul class="list-group">
+        {% for fila in nombramientos %}
+        <li class="list-group-item">{{ fila.cargo }} · {{ fila.membresia.integrante }} · {{ fila.directiva }} · {{ fila.fecha_inicio|date:"d/m/Y" }} a {{ fila.fecha_termino|date:"d/m/Y" }}
+            {% if perms.organizaciones.change_organizacioncomunitaria %}<a class="ms-2" href="{% url 'organizaciones:gobernanza_editar' organizacion.pk 'nombramiento' fila.pk %}">Editar vigencia</a>{% endif %}
+        </li>
+        {% empty %}<li class="list-group-item">Sin nombramientos documentados.</li>{% endfor %}
+    </ul>
+</section>
+{% endblock %}

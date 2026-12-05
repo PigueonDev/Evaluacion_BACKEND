@@ -317,13 +317,14 @@ class ActividadUsuarioSerializer(serializers.ModelSerializer):
     tareas = TareaSerializer(many=True, read_only=True)
     tareas_completas = serializers.BooleanField(read_only=True)
     revisada_por = serializers.CharField(source="revisada_por.get_full_name", read_only=True, default=None)
+    aprobada_en = serializers.DateTimeField(read_only=True, allow_null=True)
 
     class Meta:
         model = Actividad
         fields = [
             "id", "codigo_verificador", "codigo_evidencia", "funcionario", "funcionario_nombre", "delegacion", "periodo", "periodo_nombre",
             "item", "item_nombre", "servicio", "compromiso", "solicitante", "fecha", "descripcion", "accion", "derivado_a", "derivado_a_nombre",
-            "estado", "estado_texto", "tareas", "tareas_completas", "revisada_por", "revisada_en", "observacion_revision", "creada_en",
+            "estado", "estado_texto", "tareas", "tareas_completas", "revisada_por", "revisada_en", "observacion_revision", "creada_en", "aprobada_en", "motivo_ingreso_tardio",
         ]
         read_only_fields = fields
 
@@ -363,6 +364,13 @@ class ActividadEdicionSerializer(serializers.ModelSerializer):
             "telefono": {"required": False, "help_text": "Dato sensible: 8 a 15 dígitos. Solo lo ve el perfil Administrador."},
         }
 
+    def to_internal_value(self, data):
+        campos_servidor = ("creada_en", "revisada_en", "aprobada_en")
+        errores = {campo: "Este sello lo asigna el servidor." for campo in campos_servidor if campo in data}
+        if errores:
+            raise serializers.ValidationError(errores)
+        return super().to_internal_value(data)
+
     def titular(self, attrs):
         return self.context.get("funcionario") or getattr(self.instance, "funcionario", None)
 
@@ -401,7 +409,7 @@ class ActividadEntradaSerializer(ActividadEdicionSerializer):
     tareas = TareaEntradaSerializer(many=True, help_text=f"Entre 1 y {MAXIMO_TAREAS} tareas en texto libre, por ejemplo «Gestión de sillas».")
 
     class Meta(ActividadEdicionSerializer.Meta):
-        fields = ActividadEdicionSerializer.Meta.fields + ["funcionario", "tareas"]
+        fields = ActividadEdicionSerializer.Meta.fields + ["funcionario", "tareas", "motivo_ingreso_tardio"]
 
     def titular(self, attrs):
         return self.context.get("funcionario") or attrs.get("funcionario")

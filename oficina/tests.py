@@ -7,7 +7,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
-from institucional.models import Cargo, Delegacion, Funcionario
+from institucional.models import Cargo, Delegacion, Funcionario, Territorio
 from laserena.permisos import GRUPO_ADMINISTRADOR, GRUPO_ADMINISTRATIVO, GRUPO_SUPERVISOR, asignar_grupo
 from laserena.rut import normalizar_rut
 from servicios.models import Auditoria, ItemMedicion, Meta, Periodo
@@ -26,8 +26,8 @@ def cuenta(username, grupo):
 
 class Base(TestCase):
 	def setUp(self):
-		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio="Centro", enfoque="-")
-		self.norte = Delegacion.objects.create(nombre="Norte", slug="norte", territorio="Norte", enfoque="-")
+		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio=Territorio.desde_texto("Centro"), enfoque="-")
+		self.norte = Delegacion.objects.create(nombre="Norte", slug="norte", territorio=Territorio.desde_texto("Norte"), enfoque="-")
 		self.cargo = Cargo.objects.create(nombre="Gestor")
 		self.admin = cuenta("adm", GRUPO_ADMINISTRADOR)
 		self.supervisor = cuenta("sup", GRUPO_SUPERVISOR)
@@ -135,12 +135,12 @@ class RegistrarAusenciaTest(Base):
 
 	def test_ajusta_metas_y_semaforo_en_una_unidad(self, _hoy):
 		ausencia = registrar_ausencia(self._ausencia(), self.admin)
-		self.assertEqual(ausencia.dias, 43)
+		self.assertEqual(ausencia.dias, 31)
 		self.meta.refresh_from_db()
-		self.assertEqual(self.meta.objetivo, Decimal("64.40"))
+		self.assertEqual(self.meta.objetivo, Decimal("64.33"))
 		self.assertEqual(self.meta.version, 2)
 		personal = Meta.objects.get(item=self.item_cargo, funcionario=self.delegado)
-		self.assertEqual(personal.objetivo, Decimal("32.20"))
+		self.assertEqual(personal.objetivo, Decimal("32.16"))
 		self.assertEqual(ausencia.ajustes.count(), 2)
 		self.assertTrue(AjusteMeta.objects.get(meta=personal).meta_creada)
 		self.assertTrue(Auditoria.objects.filter(accion="registrar_ausencia").exists())
@@ -182,6 +182,25 @@ class RegistrarAusenciaTest(Base):
 		ausencia.refresh_from_db()
 		self.assertEqual(ausencia.estado, "anulada")
 
+	def test_restituye_redondeo_al_anular_ausencias_fuera_de_orden(self, _hoy):
+		self.meta.objetivo = Decimal("0.06")
+		self.meta.save()
+		primera = registrar_ausencia(self._ausencia(date(2026, 1, 1), date(2026, 4, 30)), self.admin)
+		segunda = registrar_ausencia(self._ausencia(date(2026, 5, 1), date(2026, 8, 31)), self.admin)
+		anular_ausencia(primera, self.supervisor)
+		self.meta.refresh_from_db()
+		self.assertEqual(self.meta.objetivo, Decimal("0.04"))
+		anular_ausencia(segunda, self.supervisor)
+		self.meta.refresh_from_db()
+		self.assertEqual(self.meta.objetivo, Decimal("0.06"))
+
+	def test_fin_de_semana_no_versiona_metas(self, _hoy):
+		with self.assertRaisesMessage(ValidationError, "al menos un día laboral"):
+			registrar_ausencia(self._ausencia(date(2026, 7, 4), date(2026, 7, 5)), self.admin)
+		self.meta.refresh_from_db()
+		self.assertEqual(self.meta.version, 1)
+		self.assertFalse(Ausencia.objects.exists())
+
 	def test_vista_supervisor_y_ambito(self, _hoy):
 		self.client.force_login(self.supervisor)
 		respuesta = self.client.post(reverse("oficina:ausencia_registrar"), {
@@ -189,7 +208,7 @@ class RegistrarAusenciaTest(Base):
 		})
 		ausencia = Ausencia.objects.get()
 		self.assertRedirects(respuesta, reverse("oficina:ausencia_detalle", args=[ausencia.pk]))
-		self.assertContains(self.client.get(respuesta.url), "64,40")
+		self.assertContains(self.client.get(respuesta.url), "64,33")
 		self.client.force_login(self.supervisor_norte)
 		formulario = self.client.get(reverse("oficina:ausencia_registrar"))
 		self.assertNotContains(formulario, "Delegada Centro")

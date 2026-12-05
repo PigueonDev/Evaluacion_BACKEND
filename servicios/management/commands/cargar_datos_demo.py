@@ -8,7 +8,7 @@ from django.core.management.base import BaseCommand
 
 from django.utils import timezone
 
-from institucional.models import Autoridad, Cargo, Delegacion, Funcionario, Municipio, UnidadMunicipal
+from institucional.models import Autoridad, Cargo, Delegacion, Funcionario, Municipio, Territorio, UnidadMunicipal
 from laserena.rut import normalizar_rut
 from laserena.permisos import GRUPO_ADMINISTRADOR, GRUPO_ADMINISTRATIVO, GRUPO_SUPERVISOR, asegurar_grupos, asignar_grupo
 from oficina.models import Ausencia, BeneficioNino, Carta, Reconocimiento
@@ -88,7 +88,7 @@ class Command(BaseCommand):
                 slug=slug,
                 defaults={
                     "nombre": nombre,
-                    "territorio": territorio,
+                    "territorio": Territorio.desde_texto(territorio),
                     "enfoque": enfoque,
                     "direccion": "Dirección ficticia para demostración",
                     "telefono": "+56 51 200 0000",
@@ -200,11 +200,11 @@ class Command(BaseCommand):
         ))
 
 
-def _dias_habiles(desde, hasta):
+def _dias_habiles(periodo, desde, hasta):
     dias = []
     dia = desde
     while dia <= hasta:
-        if dia.weekday() < 5:
+        if dia.weekday() < 5 and dia not in periodo.fechas_no_computables:
             dias.append(dia)
         dia += timedelta(days=1)
     return dias
@@ -212,7 +212,9 @@ def _dias_habiles(desde, hasta):
 
 def _actividades_matriz(funcionario, periodo, hoy, factor, revisor):
     """Actividades aprobadas en proporción al avance esperado: factor 1 deja al colaborador justo al día."""
-    dias = _dias_habiles(periodo.fecha_inicio, min(hoy, periodo.fecha_termino)) or [periodo.fecha_inicio]
+    dias = _dias_habiles(periodo, periodo.fecha_inicio, min(hoy, periodo.fecha_termino))
+    if not dias:
+        return
     avance = Decimal(str(periodo.avance_esperado(hoy))) / 100
     indice = Actividad.objects.filter(funcionario=funcionario, periodo=periodo).count()
     for meta in metas_vigentes(funcionario, periodo):
@@ -247,7 +249,7 @@ def _tubo_demo(funcionario, periodo, hoy, factor):
         estado = "realizado" if numero < realizados else ("proceso" if numero == realizados else "pendiente")
         Compromiso.objects.create(
             delegacion=funcionario.delegacion, responsable=funcionario, origen=ORIGEN_TUBO_DEMO,
-            solicitante=f"Junta de vecinos demostración {numero + 1}", territorio=funcionario.delegacion.nombre,
+            solicitante=f"Junta de vecinos demostración {numero + 1}", territorio_catalogo=funcionario.delegacion.territorio,
             descripcion=f"Requerimiento de demostración {numero + 1}: limpieza, poda o luminaria del sector.",
             fecha_solicitud=solicitud, fecha_comprometida=min(periodo.fecha_termino, solicitud + timedelta(days=14)),
             ambito="externo" if numero % 2 == 0 else "interno",
