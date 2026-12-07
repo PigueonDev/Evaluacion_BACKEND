@@ -1,0 +1,66 @@
+Etapa 7 · SGR en instancia de laboratorio con datos sintéticos
+
+Suite SQLite
+Ran 225 tests in 164.102s
+OK (skipped=1)
+System check identified no issues (0 silenced).
+
+Suite MariaDB
+Ran 225 tests in 181.688s
+OK
+System check identified no issues (0 silenced).
+
+Chromium SQLite
+Ran 5 tests in 127.413s
+OK
+System check identified no issues (0 silenced).
+
+Chromium MariaDB
+Ran 5 tests in 135.053s
+OK
+System check identified no issues (0 silenced).
+
+Auditoría dirigida SQLite
+Ran 4 tests in 3.532s
+OK
+System check identified no issues (0 silenced).
+ETAPA7_SELECTORES {"clases_de_formulario": 33, "opciones": 288, "selectores": 99, "vistas_renderizadas": 15}
+ETAPA7_PANEL {"motor": "sqlite", "fichas_carga": 5, "perfil": "operador-qa", "ruta": "institucional:mi_panel", "consultas": [25, 25, 25], "mediana_ms": 10.11}
+ETAPA7_PANEL {"motor": "sqlite", "fichas_carga": 5, "perfil": "supervisor-qa", "ruta": "institucional:mi_panel", "consultas": [71, 71, 71], "mediana_ms": 28.85}
+ETAPA7_PANEL {"motor": "sqlite", "fichas_carga": 5, "perfil": "admin-qa", "ruta": "institucional:panel", "consultas": [67, 67, 67], "mediana_ms": 26.25}
+ETAPA7_PANEL {"motor": "sqlite", "fichas_carga": 5, "perfil": "admin-qa", "ruta": "institucional:panel?fragmento=equipo", "consultas": [56, 56, 56], "mediana_ms": 22.95}
+ETAPA7_PANEL {"motor": "sqlite", "fichas_carga": 5, "perfil": "admin-qa", "ruta": "servicios:panel_municipal", "consultas": [76, 76, 76], "mediana_ms": 35.38}
+ETAPA7_PANEL {"motor": "sqlite", "fichas_carga": 20, "perfil": "operador-qa", "ruta": "institucional:mi_panel", "consultas": [25, 25, 25], "mediana_ms": 9.27}
+ETAPA7_PANEL {"motor": "sqlite", "fichas_carga": 20, "perfil": "supervisor-qa", "ruta": "institucional:mi_panel", "consultas": [176, 176, 176], "mediana_ms": 72.25}
+ETAPA7_PANEL {"motor": "sqlite", "fichas_carga": 20, "perfil": "admin-qa", "ruta": "institucional:panel", "consultas": [172, 172, 172], "mediana_ms": 71.12}
+ETAPA7_PANEL {"motor": "sqlite", "fichas_carga": 20, "perfil": "admin-qa", "ruta": "institucional:panel?fragmento=equipo", "consultas": [161, 161, 161], "mediana_ms": 67.61}
+ETAPA7_PANEL {"motor": "sqlite", "fichas_carga": 20, "perfil": "admin-qa", "ruta": "servicios:panel_municipal", "consultas": [181, 181, 181], "mediana_ms": 80.03}
+
+Auditoría dirigida MariaDB
+Ran 4 tests in 5.268s
+OK
+System check identified no issues (0 silenced).
+ETAPA7_SELECTORES {"clases_de_formulario": 33, "opciones": 288, "selectores": 99, "vistas_renderizadas": 15}
+ETAPA7_PANEL {"motor": "mysql", "fichas_carga": 5, "perfil": "operador-qa", "ruta": "institucional:mi_panel", "consultas": [25, 25, 25], "mediana_ms": 18.44}
+ETAPA7_PANEL {"motor": "mysql", "fichas_carga": 5, "perfil": "supervisor-qa", "ruta": "institucional:mi_panel", "consultas": [71, 71, 71], "mediana_ms": 46.3}
+ETAPA7_PANEL {"motor": "mysql", "fichas_carga": 5, "perfil": "admin-qa", "ruta": "institucional:panel", "consultas": [67, 67, 67], "mediana_ms": 42.16}
+ETAPA7_PANEL {"motor": "mysql", "fichas_carga": 5, "perfil": "admin-qa", "ruta": "institucional:panel?fragmento=equipo", "consultas": [56, 56, 56], "mediana_ms": 37.08}
+ETAPA7_PANEL {"motor": "mysql", "fichas_carga": 5, "perfil": "admin-qa", "ruta": "servicios:panel_municipal", "consultas": [76, 76, 76], "mediana_ms": 55.56}
+ETAPA7_PANEL {"motor": "mysql", "fichas_carga": 20, "perfil": "operador-qa", "ruta": "institucional:mi_panel", "consultas": [25, 25, 25], "mediana_ms": 18.33}
+ETAPA7_PANEL {"motor": "mysql", "fichas_carga": 20, "perfil": "supervisor-qa", "ruta": "institucional:mi_panel", "consultas": [176, 176, 176], "mediana_ms": 141.12}
+ETAPA7_PANEL {"motor": "mysql", "fichas_carga": 20, "perfil": "admin-qa", "ruta": "institucional:panel", "consultas": [172, 172, 172], "mediana_ms": 142.39}
+ETAPA7_PANEL {"motor": "mysql", "fichas_carga": 20, "perfil": "admin-qa", "ruta": "institucional:panel?fragmento=equipo", "consultas": [161, 161, 161], "mediana_ms": 136.9}
+ETAPA7_PANEL {"motor": "mysql", "fichas_carga": 20, "perfil": "admin-qa", "ruta": "servicios:panel_municipal", "consultas": [181, 181, 181], "mediana_ms": 145.44}
+ETAPA7_EXPLAIN {"type": "ALL", "possible_keys": "servicios_actividad_item_id_33ed0658_fk_servicios,actividad_periodo_item_idx", "key": null, "rows": "121"}
+
+Prueba temporal de los procedimientos de solo lectura en MariaDB
+Ran 1 test in 0.434s
+OK
+System check identified no issues (0 silenced).
+
+Subcasos Chromium de etapa 3 (sqlite): 22 aprobados.
+
+Subcasos Chromium de etapa 3 (mysql): 22 aprobados.
+Sintaxis Bash [DESPLIEGUE_EC2.md]: 23 bloques aprobados.
+Sintaxis Bash [ETAPA7_LIMPIEZA_DEMO.md]: 1 bloques aprobados.
+Sintaxis Bash [ETAPA7_DIAGNOSTICO_OPERATIVO.md]: 2 bloques aprobados.

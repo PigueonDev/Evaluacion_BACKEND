@@ -246,3 +246,22 @@ Se conserva una opción por delegación, solicitante normalizado y fecha comprom
 [Corrección, inventario y despliegue en EC2](docs/CORRECCION_SELECTOR_TUBO.md)
 
 Regresión de la corrección: SQLite, **224 aprobadas y una omitida** por requerir bloqueo de fila. MariaDB, **225 aprobadas**. La suite incorpora cinco casos del selector, incluida la reproducción del demo y la validación de solicitudes en el formulario web. `manage.py check` aprobó y `makemigrations --check --dry-run` no detectó cambios.
+
+## Etapa 7 · Preparación para producción · 7 de diciembre de 2026
+
+Base `ad80420`. Se incorporaron documentación, controles de laboratorio y procedimientos de solo lectura. La aplicación y el esquema son los mismos de la base. La candidata `sgr-rc-etapa7` queda pendiente de aceptación en la instancia municipal.
+
+| Área | Resultado de laboratorio y decisión |
+| --- | --- |
+| Formularios y selectores | Se renderizaron 33 clases y 15 vistas, incluidas las variantes de gobernanza. En 99 selectores y 288 opciones del conjunto sintético no se detectaron valores o etiquetas duplicadas dentro del mismo grupo. La corrección del Tubo y sus cinco pruebas permanecen en la suite. |
+| Datos demo | El procedimiento clasifica por procedencia comprobable y separa las coincidencias ambiguas. La vista previa de conteos se ejecutó en MariaDB sintética y solo emitió consultas SELECT. Queda pendiente inventariar los registros reales. No se ejecutó limpieza ni eliminación. |
+| Metas y puntaje | Una actividad produjo 50 % con la meta del cargo y 25 % con una meta personal del mismo período. De siete aprobadas, una fue puntuable. Se verificaron seis motivos en las otras seis y la concordancia de resultado en cuatro vistas de panel. |
+| Permisos, privacidad y evidencia | Una descarga autorizada coincidió byte a byte mediante SHA-256 con la imagen subida. La ficha inactiva y la ausencia del archivo devolvieron 404. Se revisaron cookies, JWT, permisos y respuesta privada. El inventario de archivos y el ensayo TLS quedan pendientes en la instancia objetivo. |
+| MariaDB y paneles | En carga de 5 a 20 fichas, el panel delegado pasó de 71 a 176 consultas y el de Coordinación de 67 a 172. El personal hizo 25 en ambos escenarios. En MariaDB, la mediana con 20 fichas fue 141,12 ms para el delegado y 142,39 ms para Coordinación. La consulta de muestra examinó unas 121 filas mediante lectura de tabla; el índice compuesto figuró entre los candidatos. La capacidad de EC2 sigue pendiente. |
+| Git | El escaneo de los archivos de texto y el historial alcanzable no encontró coincidencias en los patrones de claves privadas, identificadores AWS, tokens GitHub o Slack y URLs de BD con credenciales. Se mantiene el hallazgo del padrón histórico y de la contraseña demo anterior en objetos de Git. Se preservó el historial y no se analizaron secretos de la instancia. |
+
+**Regresión final:** SQLite, **224 aprobadas y una omitida** por bloqueo de fila. MariaDB, **225 aprobadas**. Chromium, **cinco flujos por motor**, incluidos los 22 subcasos de interfaz. Auditoría dirigida, **cuatro pruebas aprobadas por motor**. Además pasó una comprobación temporal de los procedimientos de solo lectura en MariaDB y no se detectaron cambios de migración.
+
+**Aceptación pendiente:** población y carga representativas, expedientes demo en la copia municipal, integridad de los adjuntos operativos, TLS, descarga Excel en EC2 y decisiones funcionales de SCRUM-70. El protocolo registra los casos finales y los defectos abiertos. No se desplegó la etapa.
+
+[Diagnóstico operativo](docs/ETAPA7_DIAGNOSTICO_OPERATIVO.md) · [Vista previa demo](docs/ETAPA7_LIMPIEZA_DEMO.md) · [Protocolo y defectos](docs/ACEPTACION_MUNICIPAL.md#cierre-de-etapa-7-y-registro-de-defectos) · [Despliegue EC2](docs/DESPLIEGUE_EC2.md#8-actualizar-a-la-candidata-de-etapa-7) · [Evidencias](evidencias/etapa7/README.md)

@@ -35,3 +35,32 @@ Registrar responsables y resoluciones sobre los 85 % de Planificación y Gestió
 La aceptación requiere la aprobación de casos obligatorios, la revisión explícita de bloqueos y discrepancias, un respaldo recuperable y el visto bueno del responsable técnico y funcional.
 
 **Registro de cierre:** SHA, entorno, fecha, evaluador funcional, evaluador técnico, resultado, excepciones, enlaces de evidencias y firmas.
+
+## Cierre de etapa 7 y registro de defectos
+
+Usar la candidata `sgr-rc-etapa7` y registrar el SHA de la etiqueta. Las pruebas de etapa 7 se ejecutaron con datos sintéticos en laboratorio. Repetir AM-01 a AM-12 contra la copia municipal autorizada. Cada resultado debe quedar vinculado al SHA, al entorno y al rol que lo obtuvo.
+
+| Caso | Comprobación final | Criterio | Resultado municipal |
+| --- | --- | --- | --- |
+| AM-13 | Recorrer formularios y filtros con los tres perfiles, incluidos homónimos y Administración desde dos delegaciones. | Las opciones tienen valores inequívocos. El Tubo muestra una opción por combinación dentro de cada delegación, conserva vínculos al editar y excluye cerrados de nuevos vínculos. | Pendiente |
+| AM-14 | Ejecutar la vista previa de demo contra una copia restaurada. | Inventario reproducible y clasificación aprobada de datos demo, reales, mixtos o indeterminados. La vista previa no cambia datos. | Pendiente |
+| AM-15 | Calcular aprobadas sin puntaje y faltantes de metas. | Los motivos se entienden y el mismo funcionario, ítem y trimestre da el mismo resultado en paneles e informes. | Pendiente |
+| AM-16 | Validar integridad del respaldo y acceso a evidencias bajo HTTPS. | Una evidencia propia se abre, una ajena se deniega y la huella coincide con el inventario. Examinar faltantes o archivos ilegibles. | Pendiente |
+| AM-17 | Medir carga de los paneles con el volumen y concurrencia esperados. | Se registran latencia, tiempos de respuesta y consumo del refresco. El operador valida los umbrales que acordó antes del ensayo. | Pendiente |
+| AM-18 | Confirmar fin de sesión, ficha desactivada y accesos de archivo y API. | Cierre y revocación conforme a la vía de acceso. La otra delegación y las fichas inactivas carecen de acceso territorial. | Pendiente |
+
+### Registro de defectos y riesgos de aceptación
+
+Para cada incidencia registrar **ID, caso, severidad, estado, SHA, entorno, perfil, pasos, resultado esperado, obtenido, evidencia, responsable, fecha de corrección y repetición**. Estados propuestos: abierto, en revisión, corregido en laboratorio, verificado en ensayo y cerrado. Mantener adjuntos y datos personales en los canales del municipio.
+
+| ID | Hallazgo | Estado y acción requerida |
+| --- | --- | --- |
+| EST7-01 | Etiquetas repetidas en Ingreso al tubo por filas con solicitante y fecha compartidos. | Corregido y verificado en laboratorio. Repetir AM-13 en ensayo. |
+| EST7-02 | Padrón histórico y contraseña demo anterior accesibles desde el historial publicado. | El árbol vigente queda saneado en esos puntos. El custodio debe decidir sobre accesos, historial y copias. Confirmar cuentas demo y rotación antes de habilitar el servicio. |
+| EST7-03 | Planificación suma 85 %, reclamos de 20 frente a 30 puntos y excepciones de ingreso y ausencias pendientes de ratificación. | Decisión funcional pendiente. Vincular el acta y repetir AM-03, AM-06 y AM-15 si se aprueba un cambio. |
+| EST7-04 | Una descarga Excel quedó pendiente en EC2 según el reporte del usuario. | Regresión de descarga aprobada en Chromium de laboratorio. Repetir AM-08 tras Nginx con el navegador habitual. |
+| EST7-05 | Consultas de equipo crecen con el número de colaboradores. | Medido en laboratorio. El operador debe confirmar capacidad y latencia en ensayo representativo. |
+| EST7-06 | La ubicación Nginx efectiva y los permisos de evidencias de la instancia requieren verificación. | Repetir AM-05, AM-11 y AM-16. Verificar TLS y cualquier advertencia de servidores virtuales duplicados. |
+| EST7-07 | El histórico reconstruye categorías con el cargo y la delegación vigentes. | Limitación documentada. Validar traslados y cierres con quien custodia el registro documental. |
+
+El acta debe indicar qué casos se aprobaron, qué excepciones recibió la autoridad municipal y qué defectos bloquean la habilitación. Una verificación de laboratorio no equivale a una aprobación municipal.

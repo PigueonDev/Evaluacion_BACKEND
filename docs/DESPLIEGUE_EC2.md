@@ -309,3 +309,64 @@ tar -xzf "$SGR_RESTORE_ROOT/verificado/media.tar.gz" -C "$SGR_RESTORE_ROOT/archi
 ```
 
 Usar la base nueva y el árbol `archivos/media` únicamente en la instalación aislada. Recuperar selectivamente los valores necesarios de `verificado/configuracion.env` y conservar las credenciales del destino de ensayo. Confirmar inventario, migraciones, adjuntos y cálculo antes de autorizar el cambio de servicio.
+
+## 8. Actualizar a la candidata de etapa 7
+
+La etiqueta anotada `sgr-rc-etapa7` identifica esta auditoría. Desde `ad80420`, la etapa solo incorpora documentación y pruebas de auditoría. La aplicación, sus dependencias, estáticos y migraciones permanecen iguales. Si el HEAD es anterior, revisar el plan completo desde la versión instalada y ensayarlo con un respaldo. Mantener `MEDIA_X_ACCEL=false` en la modalidad de entrega privada ensayada.
+
+### Previo y respaldo
+
+Conectarse como en la sección 1. Configurar las variables de la sección 2 con el nombre real de BD, el archivo de opciones privado y la huella pública GPG verificada. Confirmar aceptación, ventana y posibilidad de recuperación antes de pausar escritores. Ejecutar como propietario del proyecto y guardar el SHA anterior fuera de la terminal si puede cerrarse la sesión.
+
+```bash
+cd /var/www/negocio
+git status --short
+git diff --quiet && git diff --cached --quiet
+SGR_ANTERIOR=$(git rev-parse HEAD)
+printf 'SHA anterior: %s\n' "$SGR_ANTERIOR"
+git fetch origin refs/tags/sgr-rc-etapa7:refs/tags/sgr-rc-etapa7
+SGR_CANDIDATA=$(git rev-parse 'sgr-rc-etapa7^{commit}')
+printf 'SHA candidato: %s\n' "$SGR_CANDIDATA"
+```
+
+Completar la sección 2 con el código anterior aún instalado. Usar la copia revisada de `respaldo_sgr.py` de propiedad de root y verificar el paquete, la suma y la recuperación. Guardar el `.env`, los certificados y configuración Nginx/systemd mediante los mecanismos citados; conservar la copia fuera de Git. No ejecutar tareas de limpieza durante el despliegue. [Vista previa de limpieza demo](ETAPA7_LIMPIEZA_DEMO.md)
+
+### Actualización y comprobaciones
+
+Tras el respaldo, en la ventana autorizada:
+
+```bash
+cd /var/www/negocio
+git switch --detach "$SGR_CANDIDATA"
+test "$(git rev-parse HEAD)" = "$SGR_CANDIDATA"
+.venv/bin/python --version
+.venv/bin/python -m pip check
+.venv/bin/python manage.py check
+.venv/bin/python manage.py migrate --plan
+```
+
+Si las dependencias difieren de la versión anterior, aplicar la preparación de entorno virtual de la sección 3. El plan debe estar vacío al partir de `ad80420`. Con un plan previamente ensayado y aprobado, ejecutar `.venv/bin/python manage.py migrate --noinput` con el servicio detenido.
+
+```bash
+.venv/bin/python manage.py migrate --check &&
+.venv/bin/python manage.py collectstatic --noinput &&
+sudo nginx -t &&
+sudo systemctl restart laserena &&
+sudo systemctl is-active laserena nginx
+git rev-parse HEAD
+```
+
+Si cambió la configuración de Nginx, ejecutar `sudo systemctl reload nginx` tras la validación. Verificar acceso con TLS, foto privada desde la misma delegación, denegación cruzada, coincidencia de panel e informe, y descarga completa de Excel/PDF con el navegador municipal. Registrar el resultado en el protocolo. [Aceptación etapa 7](ACEPTACION_MUNICIPAL.md#cierre-de-etapa-7-y-registro-de-defectos)
+
+### Recuperación sin cambios de esquema
+
+Si solo se instaló esta etapa sobre `ad80420`, recuperar el SHA anterior y reiniciar. Si se cambiaron dependencias, configuraciones o esquema debido a una versión de origen anterior, aplicar el procedimiento completo de la sección 7.
+
+```bash
+cd /var/www/negocio
+git switch --detach "$SGR_ANTERIOR" &&
+sudo nginx -t &&
+sudo systemctl restart laserena &&
+sudo systemctl is-active laserena nginx
+git rev-parse HEAD
+```
