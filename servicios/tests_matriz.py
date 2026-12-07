@@ -67,7 +67,8 @@ class CargarMatrizTest(TestCase):
 		cargar_matriz(date(2026, 11, 14), actualizar_metas=True)
 		meta.refresh_from_db()
 		self.assertEqual(meta.objetivo, 40)
-		self.assertEqual(meta.version, 2)
+		self.assertEqual(meta.version, 3)
+		self.assertEqual(list(meta.versiones.values_list("objetivo", flat=True)), [40, 1, 40])
 
 
 class DesempenoMatrizTest(TestCase):

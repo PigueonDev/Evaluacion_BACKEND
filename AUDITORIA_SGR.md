@@ -265,3 +265,14 @@ Base `ad80420`. Se incorporaron documentación, controles de laboratorio y proce
 **Aceptación pendiente:** población y carga representativas, expedientes demo en la copia municipal, integridad de los adjuntos operativos, TLS, descarga Excel en EC2 y decisiones funcionales de SCRUM-70. El protocolo registra los casos finales y los defectos abiertos. No se desplegó la etapa.
 
 [Diagnóstico operativo](docs/ETAPA7_DIAGNOSTICO_OPERATIVO.md) · [Vista previa demo](docs/ETAPA7_LIMPIEZA_DEMO.md) · [Protocolo y defectos](docs/ACEPTACION_MUNICIPAL.md#cierre-de-etapa-7-y-registro-de-defectos) · [Despliegue EC2](docs/DESPLIEGUE_EC2.md#8-actualizar-a-la-candidata-de-etapa-7) · [Evidencias](evidencias/etapa7/README.md)
+
+## Roles y responsabilidades · 7 de diciembre de 2026
+
+- PYG mantiene el perfil Supervisor y puede registrar sus propias actividades desde la web o la API. La revisión exige otra persona habilitada. El panel conserva el contador diario y actualiza el cumplimiento oficial con el mismo motor del equipo. CDD conserva el ámbito municipal y las cuentas TI quedan fuera de la administración operativa.
+- DEL puede reasignar compromisos abiertos a una ficha activa de su delegación, con motivo obligatorio, historial visible y auditoría. Se verificaron el rechazo entre delegaciones, la prohibición al perfil COS y la conservación de código y estado. El catálogo de organizaciones y sus referencias desde Oficina quedan acotados al territorio.
+- Los nuevos casos conservan la ficha titular con `servicios.0016_caso_titular`. Sus gestiones y cambios quedan a cargo del titular o Coordinación. Los casos históricos conservan la consulta territorial y Coordinación gestiona sus cambios.
+- La migración `servicios.0015_version_meta` conserva objetivos y ponderadores vigentes y futuros, y se ensayó su avance y reversión en SQLite y MariaDB. Se conservan cuentas y membresías. El trimestre cerrado admite consulta. Los valores históricos anteriores a la instalación dependen de los registros preexistentes.
+- La línea base SQLite registró 224 aprobadas y una omitida entre 225 casos. La regresión nueva registró 232 aprobadas y una omitida entre 233 casos en SQLite, y 233 aprobadas en MariaDB. Se aprobaron seis pruebas Chromium en cada motor, con el recorrido de perfiles y los 22 subcasos del protocolo propuesto. Se publican cuatro capturas sintéticas y el registro del recorrido.
+- El reparto de tareas de Verificador y Usuario de Consulta queda pendiente de cotejo con la guía municipal original. El 85 % de PYG conserva sus ponderadores transcritos. Quedan pendientes las pruebas de aceptación sobre la instalación receptora y el cierre municipal.
+
+[Matriz, hallazgos y decisiones](docs/AUDITORIA_PERFILES_SGR.md) · [Evidencias](evidencias/perfiles/README.md) · [Instalación y rollback en EC2](docs/DESPLIEGUE_EC2.md#9-actualización-de-roles-y-responsabilidades)

@@ -19,3 +19,13 @@
 Para distinguir una actividad de un archivo pendiente, consulta el estado de la actividad y el de su fotografía por separado. Si el archivo Excel parece detenido, revisa el estado en Descargas y abre el archivo guardado. Si persiste, informa trimestre, formato y hora a Coordinación. Evita enviar datos de terceros o contraseñas en la incidencia.
 
 [Demostración municipal](../DEMOSTRACION.md) · [Pruebas de aceptación](../ACEPTACION_MUNICIPAL.md)
+
+## Casos y gestiones
+
+En **Casos** puedes consultar los registros de tu delegación. Para editar un caso o tramitar sus gestiones debes ser titular del caso y solo puedes vincular tus propias actividades. Si un caso histórico requiere un cambio, pide a Coordinación que lo revise.
+
+## Planificación y Gestión y Servicios Comunitarios
+
+Si tu cargo es **Profesional de Planificación y Gestión**, usa **Mi registro de Planificación y Gestión** en tu panel Supervisor para registrar tus actividades, añadir evidencias y consultar el avance. Otra persona habilitada revisa tus registros. Si tu cargo es **Coordinador de Servicios Comunitarios**, usa **Mi panel** con el perfil Administrativo y los ítems de tu ficha para documentar el trabajo operativo de tu delegación.
+
+[Matriz de permisos y responsabilidades](../AUDITORIA_PERFILES_SGR.md)

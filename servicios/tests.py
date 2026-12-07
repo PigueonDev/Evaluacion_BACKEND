@@ -268,7 +268,7 @@ class MantenedoresCristhopherTest(TestCase):
 		self.assertEqual(actividad.funcionario, self.funcionario)
 
 	def test_scrum12_limita_tres_gestiones_y_cuenta_una_vez(self):
-		caso = Caso.objects.create(identificacion="P-100", nombre="Persona usuaria", delegacion=self.centro)
+		caso = Caso.objects.create(identificacion="P-100", nombre="Persona usuaria", delegacion=self.centro, titular=self.funcionario)
 		actividad = Actividad.objects.create(
 			funcionario=self.funcionario, periodo=self.periodo, item=self.item,
 			descripcion="Atención uno", accion="Orientar",
@@ -288,7 +288,7 @@ class MantenedoresCristhopherTest(TestCase):
 			funcionario=self.funcionario, periodo=self.periodo, item=self.item,
 			descripcion="Atención repetida", accion="Orientar",
 		)
-		caso_nuevo = Caso.objects.create(identificacion="P-200", nombre="Otra persona", delegacion=self.centro)
+		caso_nuevo = Caso.objects.create(identificacion="P-200", nombre="Otra persona", delegacion=self.centro, titular=self.funcionario)
 		Gestion.objects.create(caso=caso_nuevo, numero=1, descripcion="Usa la actividad", fecha=date(2026, 4, 1), actividad=otra)
 		respuesta = self.client.post(reverse("servicios:gestion_nueva", args=[caso_nuevo.pk]), {
 			"numero": "2",
@@ -1053,6 +1053,11 @@ class EvidenciasTest(TestCase):
 		self.assertEqual(respuesta["Content-Type"], "image/png")
 		self.assertTrue(b"".join(respuesta.streaming_content).startswith(b"\x89PNG"))
 		self.client.force_login(self.admin)
+		self.client.post(reverse("servicios:evidencia_revisar", args=[evidencia.pk]), {"decision": "aprobar"})
+		evidencia.refresh_from_db()
+		self.assertEqual(evidencia.estado, "pendiente")
+		revisor = con_grupo(get_user_model().objects.create_user(username="admin-revisor-sintetico"), GRUPO_ADMINISTRADOR)
+		self.client.force_login(revisor)
 		self.client.post(reverse("servicios:evidencia_revisar", args=[evidencia.pk]), {"decision": "aprobar"})
 		evidencia.refresh_from_db()
 		self.assertEqual(evidencia.estado, "aprobada")

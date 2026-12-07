@@ -189,7 +189,7 @@ EJEMPLO_USUARIO = {
 
 
 def _usuarios_visibles(user):
-    usuarios = User.objects.select_related("perfil_sgr__delegacion", "perfil_sgr__cargo").prefetch_related("groups").order_by("username")
+    usuarios = User.objects.filter(is_staff=False, is_superuser=False).select_related("perfil_sgr__delegacion", "perfil_sgr__cargo").prefetch_related("groups").order_by("username")
     if es_administrador(user):
         return usuarios
     perfil = perfil_de_ambito(user)
@@ -204,7 +204,7 @@ def _serializer_usuario(request):
 
 @extend_schema(
     methods=["GET"], tags=["Usuarios"], summary="Listar usuarios",
-    description="Administrador: todas las cuentas con correo, último acceso y ficha completa. "
+    description="Administrador: cuentas municipales con correo, último acceso y ficha completa. "
                 "Supervisor y Administrativo: solo nombre, perfil, cargo y delegación del personal activo de su delegación.",
     parameters=[OpenApiParameter("q", OpenApiTypes.STR, description="Busca por usuario o nombre."), *PARAMETROS_PAGINA],
     responses={200: _segun_perfil("UsuarioSegunPerfil", UsuarioAdminSerializer, UsuarioPublicoSerializer, muchos=True), **ERRORES_LECTURA},
@@ -451,7 +451,7 @@ PARAMETROS_ACTIVIDADES = [
     methods=["POST"], tags=["Actividades"], summary="Registrar actividad (transacción)",
     description="Guarda la actividad, sus tareas preparatorias y la auditoría en una sola transacción atómica, que bloquea la ficha del funcionario para que dos registros simultáneos no superen el cupo diario. "
                 "Reglas: día computable de la semana en curso, sin fechas futuras, máximo 7 actividades por día, período abierto, ítem del cargo. El ingreso posterior a la ejecución exige una justificación. "
-                "Si una regla falla no se guarda nada. Lo registra el Administrativo (para sí mismo) o el Administrador (indicando `funcionario`).",
+                "Si una regla falla no se guarda nada. Lo registra el Administrativo o PYG para sí mismo. El Administrador puede indicar `funcionario`.",
     request=ActividadEntradaSerializer,
     examples=[OpenApiExample("Actividad con tareas", value=EJEMPLO_ACTIVIDAD, request_only=True)],
     responses={201: _segun_perfil("ActividadSegunPerfil", ActividadAdminSerializer, ActividadUsuarioSerializer), **ERRORES_ESCRITURA},

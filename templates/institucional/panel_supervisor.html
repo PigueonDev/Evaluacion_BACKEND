@@ -4,7 +4,7 @@
 {% block titulo %}Panel del Supervisor · SGR{% endblock %}
 
 {% block contenido %}
-{% include "includes/cabecera.html" with antetitulo="Perfil Supervisor · Delegado" titulo="Panel del Supervisor" bajada="Información operacional de tu delegación: aprobaciones, compromisos, metas y organizaciones por verificar." %}
+{% include "includes/cabecera.html" with antetitulo=perfil.cargo titulo="Panel del Supervisor" bajada="Información operacional de tu delegación: aprobaciones, compromisos, metas y organizaciones por verificar." %}
 
 <section class="container py-5">
     <div class="d-flex flex-wrap gap-2 mb-4" aria-label="Herramientas del panel" role="group">
@@ -12,6 +12,13 @@
         <a class="btn btn-outline-primary" href="{% url 'servicios:notificaciones' %}">Notificaciones internas</a>
     </div>
     <p class="periodo-activo mb-4"><svg class="icono"><use href="#i-calendar"/></svg><span>{% if perfil %}Delegación <strong>{{ perfil.delegacion.nombre }}</strong> · {% endif %}Semana laboral {{ semana_inicio|date:"d/m" }} al {{ semana_fin|date:"d/m/Y" }}</span></p>
+    {% if registro_pyg %}
+    <article id="indicadores-pyg" class="tarjeta-info mb-4" data-panel-actualizable>
+        <h2 class="h5">Mi registro de Planificación y Gestión</h2>
+        <p class="mb-2">Registradas hoy <strong>{{ registro_pyg.registradas }} / {{ registro_pyg.cupo }}</strong> · Cumplimiento oficial <strong>{{ registro_pyg.cumplimiento|floatformat:2 }} %</strong></p>
+        <a class="btn btn-success" href="{% url 'servicios:actividad_nueva' %}">Registrar actividad</a>
+    </article>
+    {% endif %}
     <div id="indicadores-aprobaciones" data-panel-actualizable>
     <div class="row g-3 mb-5">
         <div class="col-sm-6 col-lg-3"><div class="kpi kpi-ambar"><span class="kpi-icono"><svg><use href="#i-clock"/></svg></span><div><span class="kpi-etiqueta">Pendientes de aprobación</span><strong>{{ total_pendientes }}</strong></div></div></div>

@@ -9,11 +9,13 @@
             <article class="tarjeta-info">
                 <h2 class="h5">Fijar meta del funcionario</h2>
                 <p class="small text-secondary">El cargo Delegado no recibe meta de puntaje: sus actividades y solicitudes no contabilizan.</p>
+                {% if periodo.estado == "abierto" %}
                 <form method="post" novalidate>
                     {% csrf_token %}
                     {% include "servicios/includes/campos.html" %}
                     <button class="btn btn-primary" type="submit">Guardar meta</button>
                 </form>
+                {% else %}<p>Trimestre cerrado. Las metas están disponibles para consulta.</p>{% endif %}
             </article>
         </div>
         <div class="col-lg-7">

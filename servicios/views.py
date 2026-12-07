@@ -17,6 +17,10 @@ from laserena.permisos import (
     exigir_ambito_operativo,
     con_permiso,
     es_administrador,
+    es_pyg_operativo,
+    permiso_operativo,
+    perfil_delegado,
+    solo_registro_actividades,
     perfil_de_ambito,
     perfil_funcionario,
     solo_administrador,
@@ -28,10 +32,10 @@ from laserena.permisos import (
 from .desempeno import periodo_del_panel, resumen_equipo
 from .graficos import barras, linea, por_semana
 from .personas import buscar_personas
-from .forms import ActividadForm, CasoForm, CompromisoForm, EvidenciaForm, GestionForm, RevisionEvidenciaForm, RevisionForm, TareaFormSet
-from .models import CODIGO_VERIFICADOR, DIAS_COMPROMISO_PROXIMO, MAXIMO_GESTIONES_POR_CASO, Actividad, Caso, Compromiso, Evidencia, Gestion, HistorialCompromiso, ItemMedicion, Meta, Periodo, Servicio, TareaPreparatoria
+from .forms import ActividadForm, CasoForm, CompromisoForm, EvidenciaForm, GestionForm, ReasignacionCompromisoForm, RevisionEvidenciaForm, RevisionForm, TareaFormSet
+from .models import CODIGO_VERIFICADOR, DIAS_COMPROMISO_PROXIMO, MAXIMO_GESTIONES_POR_CASO, Actividad, Auditoria, Caso, Compromiso, Evidencia, Gestion, HistorialCompromiso, ItemMedicion, Meta, Periodo, Servicio, TareaPreparatoria
 from .reglas import MAXIMO_ACTIVIDADES_POR_DIA, fin_semana_laboral, inicio_semana, semana_abierta
-from .transacciones import actualizar_actividad, anular_actividad, cargar_evidencia, marcar_tarea, registrar_actividad, revisar_actividad, revisar_evidencia, tareas_desde_formset
+from .transacciones import actualizar_actividad, anular_actividad, cargar_evidencia, marcar_tarea, reasignar_compromiso, registrar_actividad, revisar_actividad, revisar_evidencia, tareas_desde_formset
 
 
 def catalogo(request):
@@ -95,7 +99,7 @@ def _es_propio(user, funcionario_id):
 
 def _puede_cargar_evidencia(user, actividad):
     """El funcionario adjunta la captura de su propia actividad. El Administrador, de cualquiera."""
-    if not user.has_perm("servicios.add_evidencia") or actividad.estado in ("anulada", "validada"):
+    if not permiso_operativo(user, "servicios.add_evidencia") or actividad.estado in ("anulada", "validada"):
         return False
     if es_administrador(user):
         return True
@@ -205,9 +209,11 @@ def panel_municipal(request):
     return render(request, "servicios/panel_municipal.html", contexto)
 
 
-@solo_administrativo
+@solo_registro_actividades
 def actividades(request):
     queryset = _actividades_ambito(request.user)
+    if es_pyg_operativo(request.user):
+        queryset = queryset.filter(funcionario=perfil_funcionario(request.user))
     estado = parametro_permitido(request, "estado", dict(Actividad.ESTADOS))
     busqueda = texto_busqueda(request)
     if estado:
@@ -218,7 +224,7 @@ def actividades(request):
     return render(request, "servicios/actividades.html", contexto)
 
 
-@solo_administrativo
+@solo_registro_actividades
 @exigir_ambito_operativo
 def actividad_nueva(request):
     perfil = perfil_funcionario(request.user)
@@ -248,7 +254,7 @@ def actividad_nueva(request):
     return render(request, "servicios/actividad_formulario.html", contexto)
 
 
-@solo_administrativo
+@solo_registro_actividades
 def actividad_detalle(request, pk):
     actividad = get_object_or_404(_actividades_ambito(request.user).prefetch_related("tareas", "evidencias"), pk=pk)
     puede_cargar = _puede_cargar_evidencia(request.user, actividad)
@@ -280,7 +286,7 @@ def actividad_detalle(request, pk):
     )
 
 
-@solo_administrativo
+@solo_registro_actividades
 def actividad_editar(request, pk):
     actividad = get_object_or_404(_actividades_ambito(request.user), pk=pk)
     if not _es_propio(request.user, actividad.funcionario_id):
@@ -316,7 +322,7 @@ def actividad_editar(request, pk):
     )
 
 
-@solo_administrativo
+@solo_registro_actividades
 @require_POST
 def actividad_anular(request, pk):
     actividad = get_object_or_404(_actividades_ambito(request.user), pk=pk)
@@ -331,7 +337,7 @@ def actividad_anular(request, pk):
     return redirect("servicios:actividad_detalle", pk=actividad.pk)
 
 
-@solo_administrativo
+@solo_registro_actividades
 @require_POST
 def tarea_marcar(request, pk, tarea_pk):
     actividad = get_object_or_404(_actividades_ambito(request.user), pk=pk)
@@ -349,7 +355,10 @@ def tarea_marcar(request, pk, tarea_pk):
 
 @con_permiso("servicios.aprobar_evidencia")
 def evidencias(request):
-    queryset = _evidencias_ambito(request.user)
+    queryset = _evidencias_ambito(request.user).exclude(autor=request.user)
+    perfil = perfil_funcionario(request.user)
+    if perfil:
+        queryset = queryset.exclude(actividad__funcionario=perfil)
     estado = parametro_permitido(request, "estado", [*dict(Evidencia.ESTADOS), "todas"]) or "pendiente"
     if estado != "todas":
         queryset = queryset.filter(estado=estado)
@@ -395,7 +404,10 @@ def evidencia_revisar(request, pk):
 def aprobaciones(request):
     base = _actividades_ambito(request.user).prefetch_related("tareas")
     hoy = timezone.localdate()
-    pendientes = [a for a in base.filter(estado__in=("pendiente", "antecedentes"), fecha__gte=inicio_semana(hoy))]
+    pendientes = base.filter(estado__in=("pendiente", "antecedentes"), fecha__gte=inicio_semana(hoy))
+    perfil = perfil_funcionario(request.user)
+    if perfil:
+        pendientes = pendientes.exclude(funcionario=perfil)
     revisadas = base.filter(estado__in=["validada", "rechazada"], fecha__gte=inicio_semana(hoy))
     contexto = {
         "pendientes": pendientes,
@@ -434,7 +446,7 @@ def actividad_revisar(request, pk):
     return redirect("servicios:aprobaciones")
 
 
-@solo_administrativo
+@solo_registro_actividades
 def actividad_por_codigo(request):
     codigo = request.GET.get("codigo", "").strip()
     actividad = None
@@ -479,7 +491,9 @@ def caso_nuevo(request):
     if request.method == "POST":
         form = CasoForm(request.POST, delegacion=delegacion)
         if form.is_valid():
-            caso = form.save()
+            caso = form.save(commit=False)
+            caso.titular = perfil_funcionario(request.user)
+            caso.save()
             messages.success(request, f"Caso {caso.identificacion} registrado. La identificación principal no se duplica en las gestiones.")
             return redirect("servicios:caso_detalle", pk=caso.pk)
     else:
@@ -496,6 +510,7 @@ def caso_detalle(request, pk):
         {
             "caso": caso,
             "gestiones": caso.gestiones.all(),
+            "puede_modificar": _es_propio(request.user, caso.titular_id),
             "cupo_disponible": caso.gestiones.count() < MAXIMO_GESTIONES_POR_CASO,
             "atenciones": caso.atenciones_contadas(),
             "pagina_activa": "casos",
@@ -506,6 +521,8 @@ def caso_detalle(request, pk):
 @solo_administrativo
 def caso_editar(request, pk):
     caso = get_object_or_404(_casos_ambito(request.user), pk=pk)
+    if not _es_propio(request.user, caso.titular_id):
+        return render(request, "institucional/denegado.html", status=403)
     delegacion = _delegacion_usuario(request.user) or caso.delegacion
     if request.method == "POST":
         form = CasoForm(request.POST, instance=caso, delegacion=delegacion if perfil_funcionario(request.user) else None)
@@ -522,6 +539,8 @@ def caso_editar(request, pk):
 @require_POST
 def caso_desactivar(request, pk):
     caso = get_object_or_404(_casos_ambito(request.user), pk=pk)
+    if not _es_propio(request.user, caso.titular_id):
+        return render(request, "institucional/denegado.html", status=403)
     caso.activo = not caso.activo
     caso.save(update_fields=["activo"])
     messages.success(request, "Caso desactivado." if not caso.activo else "Caso activado.")
@@ -531,17 +550,20 @@ def caso_desactivar(request, pk):
 @solo_administrativo
 def gestion_nueva(request, pk):
     caso = get_object_or_404(_casos_ambito(request.user), pk=pk)
+    if not _es_propio(request.user, caso.titular_id):
+        return render(request, "institucional/denegado.html", status=403)
     if caso.gestiones.count() >= MAXIMO_GESTIONES_POR_CASO:
         messages.warning(request, "Este caso ya tiene las tres gestiones permitidas.")
         return redirect("servicios:caso_detalle", pk=caso.pk)
+    titular = None if es_administrador(request.user) else perfil_funcionario(request.user)
     if request.method == "POST":
-        form = GestionForm(request.POST, caso=caso)
+        form = GestionForm(request.POST, caso=caso, titular=titular)
         if form.is_valid():
             gestion = form.save()
             messages.success(request, f"Gestión {gestion.numero} asociada al caso {caso.identificacion}.")
             return redirect("servicios:caso_detalle", pk=caso.pk)
     else:
-        form = GestionForm(caso=caso, initial={"fecha": timezone.localdate()})
+        form = GestionForm(caso=caso, titular=titular, initial={"fecha": timezone.localdate()})
     return render(
         request,
         "servicios/gestion_formulario.html",
@@ -552,15 +574,18 @@ def gestion_nueva(request, pk):
 @solo_administrativo
 def gestion_editar(request, caso_pk, pk):
     caso = get_object_or_404(_casos_ambito(request.user), pk=caso_pk)
+    if not _es_propio(request.user, caso.titular_id):
+        return render(request, "institucional/denegado.html", status=403)
     gestion = get_object_or_404(caso.gestiones, pk=pk)
+    titular = None if es_administrador(request.user) else perfil_funcionario(request.user)
     if request.method == "POST":
-        form = GestionForm(request.POST, instance=gestion, caso=caso)
+        form = GestionForm(request.POST, instance=gestion, caso=caso, titular=titular)
         if form.is_valid():
             form.save()
             messages.success(request, "Gestión actualizada.")
             return redirect("servicios:caso_detalle", pk=caso.pk)
     else:
-        form = GestionForm(instance=gestion, caso=caso)
+        form = GestionForm(instance=gestion, caso=caso, titular=titular)
     return render(
         request,
         "servicios/gestion_formulario.html",
@@ -572,6 +597,8 @@ def gestion_editar(request, caso_pk, pk):
 @require_POST
 def gestion_desactivar(request, caso_pk, pk):
     caso = get_object_or_404(_casos_ambito(request.user), pk=caso_pk)
+    if not _es_propio(request.user, caso.titular_id):
+        return render(request, "institucional/denegado.html", status=403)
     gestion = get_object_or_404(caso.gestiones, pk=pk)
     gestion.activa = not gestion.activa
     gestion.save(update_fields=["activa"])
@@ -623,14 +650,17 @@ def autocompletar_persona(request):
     return JsonResponse({"resultados": buscar_personas(request.user, request.GET.get("q", ""), acotar_ambito)})
 
 
-@solo_administrativo
+@solo_registro_actividades
 @require_POST
+@transaction.atomic
 def evidencia_reenviar(request, pk):
     evidencia = get_object_or_404(_evidencias_ambito(request.user), pk=pk)
-    if evidencia.estado == "aprobada":
-        messages.warning(request, "Un registro aprobado no se modifica.")
-    elif not _es_propio(request.user, evidencia.actividad.funcionario_id):
+    actividad = Actividad.objects.select_for_update().get(pk=evidencia.actividad_id)
+    evidencia = Evidencia.objects.select_for_update().get(pk=pk)
+    if not _es_propio(request.user, actividad.funcionario_id):
         return render(request, "institucional/denegado.html", status=403)
+    if evidencia.estado == "aprobada" or actividad.estado == "validada":
+        messages.warning(request, "Un registro aprobado no se modifica.")
     elif evidencia.estado == "antecedentes":
         evidencia.estado = "pendiente"
         evidencia.save(update_fields=["estado"])
@@ -694,7 +724,11 @@ def compromiso_nuevo(request):
 
 
 def _puede_modificar_tubo(user, compromiso):
-    return compromiso.estado != "realizado" and _es_propio(user, compromiso.responsable_id)
+    return (
+        compromiso.estado != "realizado"
+        and permiso_operativo(user, "servicios.change_compromiso")
+        and _es_propio(user, compromiso.responsable_id)
+    )
 
 
 @solo_personal
@@ -707,26 +741,54 @@ def compromiso_detalle(request, pk):
             "compromiso": compromiso,
             "historial": compromiso.historial.all(),
             "puede_modificar": _puede_modificar_tubo(request.user, compromiso),
+            "puede_reasignar": compromiso.abierto and bool(perfil_delegado(request.user)),
             "pagina_activa": "agenda",
         },
     )
 
 
 @solo_personal
+def compromiso_reasignar(request, pk):
+    if not perfil_delegado(request.user):
+        return render(request, "institucional/denegado.html", status=403)
+    compromiso = get_object_or_404(_compromisos_ambito(request.user, solo_activos=False), pk=pk)
+    if not compromiso.abierto:
+        return render(request, "institucional/denegado.html", status=403)
+    form = ReasignacionCompromisoForm(request.POST if request.method == "POST" else None, compromiso=compromiso)
+    if request.method == "POST" and form.is_valid():
+        try:
+            reasignar_compromiso(pk, form.cleaned_data["responsable"].pk, request.user, form.cleaned_data["motivo"])
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            messages.success(request, "Responsable actualizado. La reasignación quedó en el historial.")
+            return redirect("servicios:compromiso_detalle", pk=pk)
+    return render(request, "oficina/formulario.html", {
+        "form": form, "titulo": "Reasignar compromiso", "seccion": "Tubo",
+        "url_listado": "servicios:agenda", "pagina_activa": "agenda",
+    })
+
+
+@solo_personal
+@transaction.atomic
 def compromiso_editar(request, pk):
     compromiso = get_object_or_404(_compromisos_ambito(request.user, solo_activos=False), pk=pk)
+    if request.method == "POST":
+        compromiso = Compromiso.objects.select_for_update().get(pk=compromiso.pk)
     if compromiso.estado == "realizado":
         messages.warning(request, "Un ingreso al tubo realizado no se modifica.")
         return redirect("servicios:compromiso_detalle", pk=compromiso.pk)
-    if not _es_propio(request.user, compromiso.responsable_id):
+    if not _puede_modificar_tubo(request.user, compromiso):
         return render(request, "institucional/denegado.html", status=403)
     if not compromiso.activo:
         messages.warning(request, "El compromiso está desactivado. Su historial se conserva.")
         return redirect("servicios:compromiso_detalle", pk=compromiso.pk)
     delegacion = _delegacion_usuario(request.user)
     estado_anterior = compromiso.estado
+    responsable_anterior = compromiso.responsable_id
+    delegacion_anterior = compromiso.delegacion_id
     if request.method == "POST":
-        form = CompromisoForm(request.POST, instance=compromiso, delegacion=delegacion, edicion=True)
+        form = CompromisoForm(request.POST, instance=compromiso, delegacion=delegacion, edicion=True, mantener_responsable=not es_administrador(request.user))
         if form.is_valid():
             nuevo_estado = form.cleaned_data["estado"]
             observacion = form.cleaned_data.get("observacion_cambio", "")
@@ -738,6 +800,15 @@ def compromiso_editar(request, pk):
                     compromiso.full_clean()
                     compromiso.validar_solicitud_abierta_unica()
                     compromiso.save()
+                    if (responsable_anterior, delegacion_anterior) != (compromiso.responsable_id, compromiso.delegacion_id):
+                        Auditoria.objects.create(
+                            usuario=request.user, accion="editar_ambito_compromiso", entidad="Compromiso",
+                            identificador=str(pk),
+                            valor_anterior={"responsable": responsable_anterior, "delegacion": delegacion_anterior},
+                            valor_nuevo={
+                                "responsable": compromiso.responsable_id, "delegacion": compromiso.delegacion_id,
+                            },
+                        )
                     if nuevo_estado != estado_anterior:
                         compromiso.aplicar_estado(nuevo_estado, request.user, observacion)
             except ValidationError as error:
@@ -749,7 +820,7 @@ def compromiso_editar(request, pk):
                     messages.success(request, "Compromiso actualizado.")
                 return redirect("servicios:compromiso_detalle", pk=compromiso.pk)
     else:
-        form = CompromisoForm(instance=compromiso, delegacion=delegacion, edicion=True)
+        form = CompromisoForm(instance=compromiso, delegacion=delegacion, edicion=True, mantener_responsable=not es_administrador(request.user))
     return render(
         request,
         "servicios/compromiso_formulario.html",
@@ -759,12 +830,15 @@ def compromiso_editar(request, pk):
 
 @solo_personal
 @require_POST
+@transaction.atomic
 def compromiso_desactivar(request, pk):
     compromiso = get_object_or_404(_compromisos_ambito(request.user, solo_activos=False), pk=pk)
+    if request.method == "POST":
+        compromiso = Compromiso.objects.select_for_update().get(pk=compromiso.pk)
     if compromiso.estado == "realizado":
         messages.warning(request, "Un ingreso al tubo realizado no se modifica.")
         return redirect("servicios:compromiso_detalle", pk=compromiso.pk)
-    if not _es_propio(request.user, compromiso.responsable_id):
+    if not _puede_modificar_tubo(request.user, compromiso):
         return render(request, "institucional/denegado.html", status=403)
     try:
         with transaction.atomic():

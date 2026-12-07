@@ -80,6 +80,9 @@ class AccesoFuncionariosTest(TestCase):
 		self.client.force_login(crear_usuario("sup2", GRUPO_SUPERVISOR, self.centro, self.cargo))
 		self.assertEqual(self.client.get(url).status_code, 401)
 		self.client.force_login(self.admin)
+		self.assertEqual(self.client.get(url).status_code, 401)
+		ti = get_user_model().objects.create_superuser("ti-sintetico", password=CLAVE)
+		self.client.force_login(ti)
 		self.assertEqual(self.client.get(url).status_code, 204)
 
 	def test_cerrar_sesion(self):

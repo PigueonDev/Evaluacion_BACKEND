@@ -124,7 +124,8 @@ def importar(request):
             with transaction.atomic():
                 revisadas, metas = validar_lote(lote["filas"], periodo, bloquear=True)
                 if len(revisadas) == len(metas):
-                    Meta.objects.bulk_create(metas)
+                    for meta in metas:
+                        meta.save()
                     Auditoria.objects.create(usuario=request.user, accion="importar_metas_personales",
                                              entidad="Periodo", identificador=str(periodo.pk),
                                              valor_nuevo={"cantidad": len(metas)})

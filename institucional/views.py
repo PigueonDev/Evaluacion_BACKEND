@@ -1,5 +1,5 @@
 from datetime import timedelta
-from urllib.parse import urlencode
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib import messages
@@ -21,7 +21,10 @@ from laserena.permisos import (
     GRUPO_SUPERVISOR,
     GRUPOS_SGR,
     acotar_ambito,
+    acotar_territorio,
     es_administrador,
+    es_ti,
+    es_pyg_operativo,
     grupo_usuario,
     matriz_permisos,
     perfil_funcionario,
@@ -44,13 +47,6 @@ USUARIOS_POR_PAGINA = 20
 
 MAXIMO_INTENTOS_LOGIN = 5
 BLOQUEO_LOGIN_SEGUNDOS = 15 * 60
-
-
-def _url_phpmyadmin(base, db, ruta, tabla=None):
-    parametros = {"route": ruta, "db": db}
-    if tabla:
-        parametros["table"] = tabla
-    return f"{base.rstrip('/')}/index.php?{urlencode(parametros)}"
 
 
 def inicio(request):
@@ -100,6 +96,20 @@ class AccesoView(auth_views.LoginView):
         clave = _clave_intentos(self.request)
         cache.set(clave, cache.get(clave, 0) + 1, BLOQUEO_LOGIN_SEGUNDOS)
         return super().form_invalid(form)
+
+    def get_redirect_url(self):
+        destino = super().get_redirect_url()
+        ruta_tecnica = urlsplit(settings.PHPMYADMIN_URL).path.rstrip("/")
+        ruta_destino = urlsplit(destino).path.rstrip("/")
+        if ruta_tecnica and (ruta_destino == ruta_tecnica or ruta_destino.startswith(ruta_tecnica + "/")):
+            if not es_ti(self.request.user):
+                return ""
+        return destino
+
+    def get_default_redirect_url(self):
+        if es_ti(self.request.user):
+            return settings.PHPMYADMIN_URL
+        return super().get_default_redirect_url()
 
     def form_valid(self, form):
         cache.delete(_clave_intentos(self.request))
@@ -173,21 +183,29 @@ def mi_panel(request):
             actividades = actividades.filter(funcionario__delegacion=perfil.delegacion)
             compromisos = compromisos.filter(delegacion=perfil.delegacion)
             equipo = equipo.filter(delegacion=perfil.delegacion)
-        pendientes = actividades.filter(estado="pendiente", fecha__gte=semana)
+        pendientes = actividades.filter(estado__in=("pendiente", "antecedentes"), fecha__gte=semana).exclude(funcionario=perfil)
         contexto.update({
             "pendientes": pendientes[:8],
             "total_pendientes": pendientes.count(),
             "listas_para_aprobar": sum(1 for actividad in pendientes if actividad.tareas_completas),
             "aprobadas_semana": actividades.filter(estado="validada", fecha__gte=semana).count(),
             "compromisos_vencidos": compromisos.exclude(estado="realizado").filter(fecha_comprometida__lt=hoy).count(),
-            "organizaciones_por_verificar": OrganizacionComunitaria.objects.filter(estado="sin_verificar").count(),
+            "organizaciones_por_verificar": acotar_territorio(OrganizacionComunitaria.objects.filter(estado="sin_verificar"), request.user, "territorio_id").count(),
             "cartas_abiertas": acotar_ambito(Carta.objects.exclude(estado__in=("respondida", "archivada")), request.user, "delegacion").count(),
             "beneficios_por_entregar": acotar_ambito(BeneficioNino.objects.filter(estado="registrado"), request.user, "delegacion").count(),
             "ausencias_vigentes": acotar_ambito(Ausencia.objects.filter(estado="vigente", fecha_termino__gte=hoy), request.user, "funcionario__delegacion").select_related("funcionario")[:5],
-            "evidencias_pendientes": acotar_ambito(Evidencia.objects.filter(estado="pendiente"), request.user, "actividad__funcionario__delegacion").count(),
+            "evidencias_pendientes": acotar_ambito(Evidencia.objects.filter(estado="pendiente"), request.user, "actividad__funcionario__delegacion").exclude(autor=request.user).exclude(actividad__funcionario=perfil).count(),
             "equipo": resumen_equipo(equipo, periodo, hoy) if periodo else None,
             "reclamos_periodo": Reconocimiento.objects.filter(periodo=periodo, tipo="reclamo", estado="vigente", funcionario__in=equipo).count() if periodo else 0,
         })
+        if es_pyg_operativo(request.user):
+            desempeno = resumen_funcionario(perfil, periodo, hoy) if periodo else None
+            propias = actividades.filter(funcionario=perfil, fecha=hoy).exclude(estado="anulada")
+            contexto["registro_pyg"] = {
+                "registradas": propias.count(),
+                "cupo": MAXIMO_ACTIVIDADES_POR_DIA,
+                "cumplimiento": desempeno["total"] if desempeno else 0,
+            }
         return render(request, "institucional/panel_supervisor.html", contexto)
     actividades = Actividad.objects.none()
     desempeno = None
@@ -218,10 +236,8 @@ def panel(request):
     indicadores = {"periodo": periodo, "equipo": resumen_equipo(funcionarios, periodo, hoy) if periodo else None}
     if request.GET.get("fragmento") == "equipo":
         return render(request, "servicios/includes/equipo_indicadores.html", indicadores)
-    base = settings.PHPMYADMIN_URL
-    db = settings.PHPMYADMIN_DB
     semana = inicio_semana(hoy)
-    usuarios_por_grupo = dict(Group.objects.filter(name__in=GRUPOS_SGR).annotate(total=Count("user")).values_list("name", "total"))
+    usuarios_por_grupo = dict(Group.objects.filter(name__in=GRUPOS_SGR).annotate(total=Count("user", filter=Q(user__is_staff=False, user__is_superuser=False))).values_list("name", "total"))
     organizaciones = dict(OrganizacionComunitaria.objects.values_list("estado").annotate(total=Count("id")))
     cartas = dict(Carta.objects.values_list("estado").annotate(total=Count("id")))
     beneficios = dict(BeneficioNino.objects.values_list("estado").annotate(total=Count("id")))
@@ -242,9 +258,6 @@ def panel(request):
         "semana_fin": fin_semana_laboral(hoy),
         "auditoria": Auditoria.objects.select_related("usuario")[:8],
         "delegaciones": Delegacion.objects.filter(activa=True).annotate(total_funcionarios=Count("funcionarios", filter=Q(funcionarios__activo=True))),
-        "base_datos": db,
-        "usa_mysql": settings.DATABASES["default"]["ENGINE"].endswith("mysql"),
-        "phpmyadmin_bd": _url_phpmyadmin(base, db, "/database/structure"),
         "pagina_activa": "panel",
     }
     return render(request, "institucional/panel.html", contexto)
@@ -257,7 +270,7 @@ def cuentas(request):
 
 @solo_administrador
 def usuarios(request):
-    queryset = User.objects.prefetch_related("groups").select_related("perfil_sgr", "perfil_sgr__delegacion").annotate(
+    queryset = User.objects.filter(is_staff=False, is_superuser=False).prefetch_related("groups").select_related("perfil_sgr", "perfil_sgr__delegacion").annotate(
         clave_temporal=Exists(EstadoClave.objects.filter(usuario=OuterRef("pk"), debe_cambiar_clave=True)),
     ).order_by("username")
     busqueda = texto_busqueda(request)
@@ -290,7 +303,7 @@ def usuario_crear(request):
 
 @solo_administrador
 def usuario_editar(request, pk):
-    usuario = get_object_or_404(User, pk=pk)
+    usuario = get_object_or_404(User, pk=pk, is_staff=False, is_superuser=False)
     form = UsuarioForm(request.POST or None, usuario=usuario)
     form.solicitante = request.user
     if request.method == "POST" and form.is_valid():
@@ -304,7 +317,7 @@ def usuario_editar(request, pk):
 
 @solo_administrador
 def usuario_eliminar(request, pk):
-    usuario = get_object_or_404(User, pk=pk)
+    usuario = get_object_or_404(User, pk=pk, is_staff=False, is_superuser=False)
     if usuario == request.user:
         messages.warning(request, "No puedes eliminar tu propia cuenta.")
         return redirect("institucional:usuarios")
@@ -433,7 +446,7 @@ def _unidad_formulario(request, unidad, titulo):
 
 def verificar_acceso(request):
     """Subconsulta de Nginx (auth_request) que protege la ruta de phpMyAdmin."""
-    return HttpResponse(status=204 if es_administrador(request.user) else 401)
+    return HttpResponse(status=204 if request.user.is_authenticated and es_ti(request.user) else 401)
 
 
 def acceso_denegado(request, exception=None):

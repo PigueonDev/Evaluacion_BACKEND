@@ -17,7 +17,7 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from institucional.forms import UsuarioForm
 from institucional.models import Cargo, Delegacion, Funcionario, UnidadMunicipal
-from laserena.permisos import GRUPOS_SGR, grupo_usuario
+from laserena.permisos import GRUPOS_SGR, acotar_territorio, grupo_usuario
 from oficina.models import Carta
 from organizaciones.models import OrganizacionComunitaria
 from servicios.models import TELEFONO_ACTIVIDAD, Actividad, Compromiso, ItemMedicion, Periodo, Servicio, TareaPreparatoria
@@ -249,6 +249,14 @@ class CartaUsuarioSerializer(CartaAdminSerializer):
     """
 
     delegacion = serializers.PrimaryKeyRelatedField(read_only=True)
+
+    def get_fields(self):
+        campos = super().get_fields()
+        request = self.context.get("request")
+        if request is not None:
+            campo = campos["organizacion"]
+            campo.queryset = acotar_territorio(campo.queryset, request.user, "territorio_id")
+        return campos
 
     class Meta(CartaAdminSerializer.Meta):
         fields = [campo for campo in CartaAdminSerializer.Meta.fields if campo != "registrada_por"]

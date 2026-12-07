@@ -329,7 +329,7 @@ class GestionForm(forms.ModelForm):
 			"actividad": forms.Select(attrs={"class": "form-select"}),
 		}
 
-	def __init__(self, *args, caso=None, **kwargs):
+	def __init__(self, *args, caso=None, titular=None, **kwargs):
 		super().__init__(*args, **kwargs)
 		self.caso = caso or self.instance.caso
 		self.fields["fecha"].input_formats = ["%Y-%m-%d"]
@@ -346,6 +346,8 @@ class GestionForm(forms.ModelForm):
 			choices=[(n, f"Gestión {n}") for n in numeros_libres],
 		)
 		actividades = Actividad.objects.filter(funcionario__delegacion=self.caso.delegacion).exclude(estado="anulada")
+		if titular is not None:
+			actividades = actividades.filter(funcionario=titular)
 		usadas = Gestion.objects.exclude(actividad__isnull=True)
 		if self.instance.pk:
 			usadas = usadas.exclude(pk=self.instance.pk)
@@ -434,7 +436,7 @@ class CompromisoForm(forms.ModelForm):
 			"estado": forms.Select(attrs={"class": "form-select"}),
 		}
 
-	def __init__(self, *args, delegacion=None, edicion=False, **kwargs):
+	def __init__(self, *args, delegacion=None, edicion=False, mantener_responsable=False, **kwargs):
 		super().__init__(*args, **kwargs)
 		self.edicion = edicion
 		if self.instance.territorio_catalogo_id:
@@ -460,6 +462,10 @@ class CompromisoForm(forms.ModelForm):
 		else:
 			self.fields["delegacion"].queryset = Delegacion.objects.filter(activa=True)
 			self.fields["responsable"].queryset = Funcionario.objects.filter(activo=True).select_related("delegacion")
+		if mantener_responsable:
+			campo = self.fields["responsable"]
+			campo.queryset = Funcionario.objects.filter(pk=self.instance.responsable_id)
+			campo.disabled = True
 		if not edicion:
 			self.fields.pop("estado")
 			self.fields.pop("observacion_cambio")
@@ -495,3 +501,19 @@ class CompromisoForm(forms.ModelForm):
 		if commit:
 			compromiso.save()
 		return compromiso
+
+class ReasignacionCompromisoForm(forms.Form):
+	responsable = forms.ModelChoiceField(
+		queryset=Funcionario.objects.none(), label="Nuevo responsable",
+		widget=forms.Select(attrs={"class": "form-select"}),
+	)
+	motivo = forms.CharField(
+		max_length=280, label="Motivo de la reasignación",
+		widget=forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+	)
+
+	def __init__(self, *args, compromiso, **kwargs):
+		super().__init__(*args, **kwargs)
+		self.fields["responsable"].queryset = Funcionario.objects.filter(
+			delegacion_id=compromiso.delegacion_id, activo=True,
+		).exclude(pk=compromiso.responsable_id)

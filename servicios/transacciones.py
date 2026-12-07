@@ -4,9 +4,10 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from institucional.models import Funcionario
+from institucional.models import Delegacion, Funcionario
+from laserena.permisos import perfil_delegado, perfil_funcionario
 
-from .models import MOTIVO_RECHAZO_MAX, Actividad, Auditoria, Compromiso, Evidencia, Periodo, TareaPreparatoria, Validacion
+from .models import MOTIVO_RECHAZO_MAX, Actividad, Auditoria, Compromiso, Evidencia, HistorialCompromiso, Periodo, TareaPreparatoria, Validacion
 from .reglas import validar_cupo_diario, validar_fecha_ingreso, validar_semana_editable
 
 
@@ -137,6 +138,8 @@ def marcar_tarea(tarea, realizada, usuario, hoy=None):
 def revisar_actividad(actividad, decision, usuario, observacion="", hoy=None):
 	"""El Supervisor aprueba o rechaza. Solo se aprueba con todas las tareas realizadas."""
 	actividad = Actividad.objects.select_for_update().get(pk=actividad.pk)
+	if actividad.funcionario_id == getattr(perfil_funcionario(usuario), "pk", None):
+		raise ValidationError("La actividad debe revisarla otra persona autorizada.")
 	actividad.periodo = Periodo.objects.select_for_update().get(pk=actividad.periodo_id)
 	validar_semana_editable(actividad, hoy)
 	if actividad.estado == "validada":
@@ -174,6 +177,7 @@ def cargar_evidencia(actividad, texto, archivo, usuario):
 	texto = (texto or "").strip()
 	if not texto:
 		raise ValidationError("Escribe la tarea que esta captura acredita.")
+	actividad = Actividad.objects.select_for_update().get(pk=actividad.pk)
 	if actividad.estado == "anulada":
 		raise ValidationError("No se adjunta evidencia a una actividad anulada.")
 	if actividad.estado == "validada":
@@ -209,6 +213,8 @@ def cargar_evidencia(actividad, texto, archivo, usuario):
 def revisar_evidencia(evidencia, decision, usuario, motivo=""):
 	"""El delegado aprueba o rechaza la captura. El rechazo exige un motivo breve."""
 	evidencia = Evidencia.objects.select_for_update().get(pk=evidencia.pk)
+	if evidencia.autor_id == usuario.pk or evidencia.actividad.funcionario_id == getattr(perfil_funcionario(usuario), "pk", None):
+		raise ValidationError("La evidencia debe revisarla otra persona autorizada.")
 	if evidencia.estado == "aprobada":
 		raise ValidationError("Un registro aprobado no se modifica.")
 	if evidencia.estado not in ("pendiente", "antecedentes"):
@@ -258,3 +264,39 @@ def tareas_desde_formset(formset):
 			continue
 		tareas.append(TareaPreparatoria(tipo="otra", descripcion=form.cleaned_data.get("descripcion", "")))
 	return tareas
+
+@transaction.atomic
+def reasignar_compromiso(compromiso_id, responsable_id, usuario, motivo):
+	"""Un delegado transfiere un compromiso abierto dentro de su delegación."""
+	perfil = perfil_delegado(usuario)
+	if not perfil:
+		raise ValidationError("La reasignación corresponde al cargo Delegado.")
+	motivo = motivo.strip()
+	if not motivo or len(motivo) > 280:
+		raise ValidationError("Indica un motivo de hasta 280 caracteres.")
+	responsable = Funcionario.objects.select_for_update().filter(
+		pk=responsable_id, delegacion_id=perfil.delegacion_id, activo=True,
+	).first()
+	if responsable is None:
+		raise ValidationError("Selecciona un funcionario activo de esta delegación.")
+	compromiso = Compromiso.objects.select_for_update().filter(
+		pk=compromiso_id, delegacion_id=perfil.delegacion_id,
+	).first()
+	if compromiso is None or not compromiso.abierto:
+		raise ValidationError("El compromiso debe estar abierto y pertenecer a esta delegación.")
+	anterior = compromiso.responsable
+	if anterior.pk == responsable.pk:
+		raise ValidationError("Selecciona un responsable diferente.")
+	Delegacion.objects.select_for_update().get(pk=compromiso.delegacion_id)
+	compromiso.responsable = responsable
+	compromiso.validar_solicitud_abierta_unica()
+	compromiso.save(update_fields=["responsable"])
+	HistorialCompromiso.objects.create(
+		compromiso=compromiso, autor=usuario, estado_anterior=compromiso.estado, estado_nuevo=compromiso.estado,
+		observacion=f"Reasignación de {anterior.nombre_completo} a {responsable.nombre_completo}. Motivo: {motivo}",
+	)
+	Auditoria.objects.create(
+		usuario=usuario, accion="reasignar_compromiso", entidad="Compromiso", identificador=str(compromiso.pk),
+		valor_anterior={"responsable": anterior.pk}, valor_nuevo={"responsable": responsable.pk, "motivo": motivo},
+	)
+	return compromiso

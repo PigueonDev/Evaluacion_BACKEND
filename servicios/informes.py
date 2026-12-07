@@ -129,6 +129,9 @@ def notificaciones(request):
         revisables = [p.pk for p in Periodo.objects.filter(estado="abierto", fecha_inicio__lte=hoy, fecha_termino__gte=hoy)
                       if semana_abierta(hoy, hoy, p.fechas_no_computables)]
         pendientes = pendientes.filter(periodo_id__in=revisables)
+        perfil = perfil_funcionario(request.user)
+        if perfil:
+            pendientes = pendientes.exclude(funcionario=perfil)
     elif periodo:
         pendientes = pendientes.filter(periodo=periodo)
     else:

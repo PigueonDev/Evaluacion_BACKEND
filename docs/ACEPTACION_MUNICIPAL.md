@@ -64,3 +64,16 @@ Para cada incidencia registrar **ID, caso, severidad, estado, SHA, entorno, perf
 | EST7-07 | El histórico reconstruye categorías con el cargo y la delegación vigentes. | Limitación documentada. Validar traslados y cierres con quien custodia el registro documental. |
 
 El acta debe indicar qué casos se aprobaron, qué excepciones recibió la autoridad municipal y qué defectos bloquean la habilitación. Una verificación de laboratorio no equivale a una aprobación municipal.
+
+## Aceptación de roles y responsabilidades
+
+Todos los casos quedan pendientes de ejecución municipal. Registrar el commit, entorno, fecha, resultado obtenido, evidencia sintética y responsable en el registro de aceptación.
+
+| Caso | Recorrido con cuentas de ensayo | Resultado esperado |
+| --- | --- | --- |
+| AM-13 | Entrar como CDD, consultar dos delegaciones y probar una ruta técnica. Repetir con TI. | CDD ve resultados municipales y carece de acceso técnico. TI se autentica para administración técnica y carece de acceso municipal. |
+| AM-14 | Registrar como PYG, adjuntar evidencia y probar autorrevisión por web y API. Un delegado de su delegación aprueba la actividad y se deja abierto el panel PYG. | El contador aumenta al registrar y el cumplimiento después de una aprobación válida. La propia revisión y la segunda aprobación se rechazan. |
+| AM-15 | Reasignar un compromiso dentro de la delegación y repetir con un responsable externo, un compromiso cerrado y el usuario COS. | La reasignación válida conserva código y estado y muestra el motivo. Las otras se deniegan. COS conserva su panel operativo y carece de acceso a la administración de períodos. |
+| AM-16 | Consultar organizaciones y sus integrantes por URL desde dos territorios. Enviar a Oficina una referencia ajena por REST. | Las referencias ajenas se deniegan y el listado y sus contadores solo muestran el territorio correspondiente. |
+| AM-17 | Cambiar objetivo y ponderador de una meta abierta de prueba, comprobar el historial y repetir tras cerrar el trimestre. | Se conservan la versión anterior y la nueva. El trimestre cerrado se consulta y rechaza la edición. |
+| AM-18 | Como SOC, registrar un caso y una gestión. Como COS de la misma delegación, consultar el caso e intentar editar por URL. | El titular tramita su caso. El otro funcionario lo consulta y recibe 403 al editar. Coordinación conserva acceso a casos históricos. |

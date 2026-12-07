@@ -10,7 +10,7 @@ from django.urls import reverse
 
 from laserena.permisos import GRUPO_ADMINISTRADOR, GRUPO_ADMINISTRATIVO, GRUPO_SUPERVISOR, asignar_grupo
 
-from institucional.models import Territorio
+from institucional.models import Cargo, Delegacion, Funcionario, Territorio
 
 from .models import OrganizacionComunitaria, normalizar_territorio
 
@@ -26,7 +26,13 @@ class MantenedorOrganizacionesTest(TestCase):
 		self.admin = usuario("adm", GRUPO_ADMINISTRADOR)
 		self.supervisor = usuario("sup", GRUPO_SUPERVISOR)
 		self.administrativo = usuario("fun", GRUPO_ADMINISTRATIVO)
-		self.org = OrganizacionComunitaria.objects.create(nombre="JUNTA DE VECINOS LAS ROSAS", tipo="junta_vecinos", territorio=Territorio.objects.get(codigo="CENTRO"))
+		territorio = Territorio.objects.get(codigo="CENTRO")
+		delegacion = Delegacion.objects.create(nombre="Delegación sintética", slug="org-pruebas", territorio=territorio)
+		cargo = Cargo.objects.create(nombre="Cargo sintético")
+		for cuenta in (self.supervisor, self.administrativo):
+			Funcionario.objects.create(usuario=cuenta, identificador=cuenta.username, nombre_completo="Cuenta sintética",
+			                          delegacion=delegacion, cargo=cargo)
+		self.org = OrganizacionComunitaria.objects.create(nombre="JUNTA DE VECINOS LAS ROSAS", tipo="junta_vecinos", territorio=territorio)
 
 	def _datos(self, **extra):
 		datos = {"nombre": "Club adulto mayor Esperanza", "tipo": "funcional", "territorio": "PAMPA", "domicilio": "Calle 1", "socios_activos": "25"}

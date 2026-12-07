@@ -22,12 +22,14 @@
         </dl>
         <div class="d-flex flex-wrap gap-2">
             <a class="btn btn-outline-secondary" href="{% url 'servicios:casos' %}">Volver</a>
+            {% if puede_modificar %}
             <a class="btn btn-primary" href="{% url 'servicios:caso_editar' caso.pk %}">Editar</a>
             {% if cupo_disponible %}<a class="btn btn-success" href="{% url 'servicios:gestion_nueva' caso.pk %}">Agregar gestión</a>{% endif %}
             <form method="post" action="{% url 'servicios:caso_desactivar' caso.pk %}">
                 {% csrf_token %}
                 <button class="btn btn-outline-danger" type="submit">{% if caso.activo %}Desactivar{% else %}Activar{% endif %}</button>
             </form>
+            {% endif %}
         </div>
     </article>
 
@@ -45,11 +47,13 @@
                     <td>{% if gestion.actividad %}<code class="small">{{ gestion.actividad.codigo_verificador|default:gestion.actividad.codigo_evidencia|truncatechars:15 }}</code>{% else %}Sin actividad{% endif %}</td>
                     <td>{% if gestion.activa %}1{% else %}0{% endif %}</td>
                     <td class="text-nowrap">
+                        {% if puede_modificar %}
                         <a href="{% url 'servicios:gestion_editar' caso.pk gestion.pk %}">Editar</a>
                         <form class="d-inline" method="post" action="{% url 'servicios:gestion_desactivar' caso.pk gestion.pk %}">
                             {% csrf_token %}
                             <button class="btn btn-link btn-sm p-0 align-baseline" type="submit">{% if gestion.activa %}Desactivar{% else %}Activar{% endif %}</button>
                         </form>
+                        {% endif %}
                     </td>
                 </tr>
                 {% empty %}

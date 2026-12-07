@@ -108,6 +108,7 @@ class AuditoriaEtapaSieteTest(TestCase):
         argumentos = {
             forms_inst.NuevaClaveForm: {"user": self.operador},
             forms_servicios.GestionForm: {"caso": self.caso},
+            forms_servicios.ReasignacionCompromisoForm: {"compromiso": self.compromiso},
             informes.FiltrosInforme: {"funcionarios": Funcionario.objects.all()},
             formularios_inst.SubtipoAtencionForm: {"tipo": TipoAtencion.objects.first()},
         }

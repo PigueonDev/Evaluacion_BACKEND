@@ -30,6 +30,7 @@
         <div class="d-flex flex-wrap gap-2">
             <a class="btn btn-outline-secondary" href="{% url 'servicios:agenda' %}">Volver al tubo</a>
             {% if es_supervisor or es_administrador %}<a class="btn btn-outline-secondary" href="{% url 'servicios:resumen_agenda' %}">Resumen</a>{% endif %}
+            {% if puede_reasignar %}<a class="btn btn-outline-primary" href="{% url 'servicios:compromiso_reasignar' compromiso.pk %}">Reasignar responsable</a>{% endif %}
             {% if puede_modificar %}
             {% if compromiso.activo %}<a class="btn btn-primary" href="{% url 'servicios:compromiso_editar' compromiso.pk %}">Editar</a>{% endif %}
             <form method="post" action="{% url 'servicios:compromiso_desactivar' compromiso.pk %}">
@@ -43,7 +44,7 @@
     </article>
 
     <div class="panel-tabla">
-        <div class="panel-tabla-encabezado"><h2 class="h5 mb-0">Historial de estados</h2></div>
+        <div class="panel-tabla-encabezado"><h2 class="h5 mb-0">Historial de estados y reasignaciones</h2></div>
         <div class="table-responsive">
             <table class="table tabla-municipal align-middle mb-0">
                 <thead><tr><th>Fecha</th><th>Desde</th><th>Hacia</th><th>Autor</th><th>Observación</th></tr></thead>
@@ -57,7 +58,7 @@
                     <td>{{ entrada.observacion|default:"—" }}</td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="5" class="text-secondary">Todavía no hay cambios de estado.</td></tr>
+                <tr><td colspan="5" class="text-secondary">Todavía no hay cambios registrados.</td></tr>
                 {% endfor %}
                 </tbody>
             </table>

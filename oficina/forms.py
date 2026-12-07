@@ -3,7 +3,7 @@ from django import forms
 from django.utils import timezone
 
 from institucional.models import Delegacion, Funcionario, UnidadMunicipal
-from laserena.permisos import perfil_de_ambito
+from laserena.permisos import acotar_territorio, perfil_de_ambito
 from laserena.rut import normalizar_rut
 from organizaciones.models import OrganizacionComunitaria
 from servicios.models import Periodo
@@ -33,6 +33,9 @@ class _FormularioConAmbito(forms.ModelForm):
 		self.perfil = perfil_de_ambito(usuario)
 		self.fields["delegacion"].queryset = Delegacion.objects.filter(activa=True)
 		self.fields["organizacion"].queryset = OrganizacionComunitaria.objects.exclude(estado="inactiva")
+		if usuario is not None:
+			campo = self.fields["organizacion"]
+			campo.queryset = acotar_territorio(campo.queryset, usuario, "territorio_id")
 		self.fields["organizacion"].required = False
 		if self.perfil is not None:
 			self.fields.pop("delegacion")

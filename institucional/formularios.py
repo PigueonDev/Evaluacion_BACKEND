@@ -208,7 +208,10 @@ class MetaFuncionarioForm(forms.Form):
 	def save(self):
 		datos = self.cleaned_data
 		funcionario = Funcionario.objects.select_for_update().get(pk=datos["funcionario"].pk)
-		clave = {"periodo": self.periodo, "funcionario": funcionario, "item": datos["item"]}
+		periodo = Periodo.objects.select_for_update().get(pk=self.periodo.pk)
+		if periodo.estado != "abierto":
+			raise forms.ValidationError("El trimestre cerrado no admite cambios de metas.")
+		clave = {"periodo": periodo, "funcionario": funcionario, "item": datos["item"]}
 		meta = Meta.objects.select_for_update().filter(**clave).first() or Meta(**clave)
 		if meta.objetivo != datos["objetivo"]:
 			meta.objetivo_base_ausencia = None

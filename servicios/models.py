@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_EVEN
 
-from django.db import models
+from django.db import models, router, transaction
 from django.db.models import Count, Q
 from django.db.models.functions import Trim
 from django.core.exceptions import ValidationError
@@ -216,6 +216,28 @@ class Meta(models.Model):
 			models.UniqueConstraint(fields=["periodo", "item", "funcionario"], name="meta_unica_func_item_periodo"),
 		]
 
+	def save(self, *, force_insert=False, force_update=False, using=None, update_fields=None):
+		"""Versiona objetivo y ponderador dentro de la misma transacción que la meta."""
+		using = using or router.db_for_write(type(self), instance=self)
+		metas = type(self).objects.using(using)
+		with transaction.atomic(using=using):
+			anterior = metas.select_for_update().filter(pk=self.pk).first() if self.pk else None
+			cambios = {"objetivo", "ponderador"} if update_fields is None else set(update_fields)
+			if anterior is not None:
+				objetivo = self.objetivo if "objetivo" in cambios else anterior.objetivo
+				ponderador = self.ponderador if "ponderador" in cambios else anterior.ponderador
+				version_manual = (update_fields is not None and "version" in cambios and self.version > anterior.version)
+				nueva_version = version_manual or (objetivo, ponderador) != (anterior.objetivo, anterior.ponderador)
+				self.version = anterior.version + int(nueva_version)
+				if update_fields is not None and nueva_version:
+					update_fields = cambios | {"version"}
+			super().save(force_insert=force_insert, force_update=force_update, using=using, update_fields=update_fields)
+			if anterior is None or nueva_version:
+				actual = metas.get(pk=self.pk)
+				VersionMeta.objects.using(using).create(
+					meta=actual, version=actual.version, objetivo=actual.objetivo, ponderador=actual.ponderador,
+				)
+
 	def clean(self):
 		if self.objetivo is not None and self.objetivo <= 0:
 			raise ValidationError({"objetivo": "La meta debe ser mayor que cero."})
@@ -283,6 +305,21 @@ class Meta(models.Model):
 
 
 CAMPOS_TEMPORALES_INMUTABLES = ("fecha", "periodo_id", "creada_en", "motivo_ingreso_tardio")
+
+
+class VersionMeta(models.Model):
+	meta = models.ForeignKey(Meta, on_delete=models.PROTECT, related_name="versiones")
+	version = models.PositiveIntegerField()
+	objetivo = models.DecimalField(max_digits=10, decimal_places=2)
+	ponderador = models.DecimalField(max_digits=5, decimal_places=2)
+	registrada_en = models.DateTimeField(auto_now_add=True)
+
+	class Meta:
+		verbose_name = "versión de meta"
+		verbose_name_plural = "versiones de meta"
+		default_permissions = ("view",)
+		ordering = ["meta_id", "version"]
+		constraints = [models.UniqueConstraint(fields=["meta", "version"], name="version_meta_unica")]
 
 
 class ActividadQuerySet(models.QuerySet):
@@ -617,6 +654,10 @@ class Caso(models.Model):
 	identificacion = models.CharField("identificación", max_length=30, unique=True)
 	nombre = models.CharField(max_length=160)
 	delegacion = models.ForeignKey("institucional.Delegacion", on_delete=models.PROTECT, related_name="casos")
+	titular = models.ForeignKey(
+		"institucional.Funcionario", on_delete=models.SET_NULL, null=True, blank=True, editable=False,
+		related_name="casos_propios",
+	)
 	tipo_atencion = models.CharField("tipo de atención", max_length=40, blank=True)
 	sub_atencion = models.CharField("subatención", max_length=40, blank=True)
 	rut = models.CharField("RUT", max_length=12, blank=True)

@@ -59,14 +59,6 @@
         </div>
     </div>
 
-    <div class="destacado-phpmyadmin">
-        <span class="kpi-icono grande"><svg><use href="#i-database"/></svg></span>
-        <div class="flex-grow-1">
-            <h2 class="h4 mb-1">Base de datos</h2>
-            <p class="mb-0">{% if usa_mysql %}MariaDB <code>{{ base_datos }}</code> en EC2. phpMyAdmin queda solo para consulta técnica; la operación se hace en estas pantallas.{% else %}Entorno local con SQLite. En EC2 se usa MariaDB con <code>DB_ENGINE=mysql</code>.{% endif %}</p>
-        </div>
-        {% if usa_mysql %}<a class="btn btn-warning" href="{{ phpmyadmin_bd }}" target="_blank" rel="noopener">Abrir phpMyAdmin</a>{% endif %}
-    </div>
 </section>
 <script src="{% static 'js/panel-indicadores.js' %}" defer></script>
 {% endblock %}

@@ -51,7 +51,6 @@
                         <li><a class="dropdown-item" href="{% url 'institucional:trimestres' %}"><svg class="icono"><use href="#i-calendar"/></svg>Trimestres y metas</a></li>
                         <li><a class="dropdown-item" href="{% url 'institucional:tipos_atencion' %}"><svg class="icono"><use href="#i-list"/></svg>Tipos de atención</a></li>
                         <li><a class="dropdown-item" href="{% url 'institucional:unidades' %}"><svg class="icono"><use href="#i-building"/></svg>Unidades municipales</a></li>
-                        <li><a class="dropdown-item" href="{{ phpmyadmin_url }}" target="_blank" rel="noopener"><svg class="icono"><use href="#i-database"/></svg>Abrir phpMyAdmin</a></li>
                         {% endif %}
                         <li><hr class="dropdown-divider"></li>
                         <li>
@@ -62,6 +61,11 @@
                         </li>
                     </ul>
                 </div>
+                {% elif es_ti %}
+                <form method="post" action="{% url 'institucional:salir' %}">
+                    {% csrf_token %}
+                    <button class="boton-acceso" type="submit">Cerrar sesión técnica</button>
+                </form>
                 {% else %}
                 <a class="boton-acceso" href="{% url 'institucional:acceso' %}"><svg class="icono"><use href="#i-lock"/></svg>Acceso funcionarios</a>
                 {% endif %}
@@ -100,7 +104,7 @@
                         {% if es_personal %}
                         <li class="nav-item"><a class="nav-link {% if pagina_activa == 'mi_panel' or pagina_activa == 'panel' %}active{% endif %}" href="{% url 'institucional:mi_panel' %}">Mi panel</a></li>
                         {% endif %}
-                        {% if es_administrativo or es_administrador %}
+                        {% if puede_registrar_actividades %}
                         <li class="nav-item"><a class="nav-link {% if pagina_activa == 'actividades' %}active{% endif %}" href="{% url 'servicios:actividades' %}">Actividades</a></li>
                         {% endif %}
                         {% if es_administrativo %}

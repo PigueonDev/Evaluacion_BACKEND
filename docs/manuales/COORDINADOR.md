@@ -21,3 +21,9 @@
 Registrar el SHA revisado, los resultados del protocolo y las decisiones pendientes sobre ponderadores o reclamos. Confirmar que un respaldo se pueda verificar y recuperar antes de solicitar la actualización. Los Excel y PDF del cierre se conservan según la política documental y las evidencias se comparten solo por canales autorizados.
 
 [Protocolo municipal](../ACEPTACION_MUNICIPAL.md) · [Actualización de EC2](../DESPLIEGUE_EC2.md)
+
+## Coordinación Municipal y TI
+
+Ingresa con una cuenta municipal del grupo **Administrador** para supervisar todas las delegaciones. El sistema conserva las versiones de objetivo y ponderador desde la instalación de la actualización. Las metas de un trimestre cerrado quedan disponibles para consulta. Usa una cuenta técnica separada para administración de la plataforma y pide al operador que gestione su alta, cambios y acceso a phpMyAdmin. Si registras una actividad en nombre de un funcionario, respeta la separación entre el titular, el autor de la evidencia y la persona que revisa.
+
+[Matriz de permisos y responsabilidades](../AUDITORIA_PERFILES_SGR.md)

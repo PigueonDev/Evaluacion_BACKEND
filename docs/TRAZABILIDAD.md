@@ -16,5 +16,11 @@ Los estados de verificación se refieren al entorno de laboratorio. Los casos **
 | Respaldo cifrado y actualización | `deploy/respaldo_sgr.py`, systemd y procedimiento de recuperación | Restauración sintética de etapa 4 y [procedimiento EC2](DESPLIEGUE_EC2.md) | AM-12 |
 | Privacidad del paquete de entrega | Exclusión del padrón, semilla sintética y clave demo no fija | Revisión de árbol e historial, prueba de comando demo | Revisión del responsable de datos |
 | Entregables profesionales | README, diagramas, manuales, protocolo y guion | [Entrega técnica](ENTREGA_TECNICA.md) | Firma municipal |
+| Separación de cuentas TI y CDD; los diez cargos | Perfil municipal explícito, ámbito territorial, exclusión técnica en mantenedores y API | `servicios.tests_perfiles`, Chromium y [matriz de permisos](AUDITORIA_PERFILES_SGR.md) | AM-13 |
+| Planificación y Gestión, registro y revisión independiente | Ficha PYG, validaciones transaccionales y refresco del panel | `servicios.tests_perfiles`, capturas 01–02 de perfiles | AM-14 |
+| Reasignación de Tubo y diferenciación COS/CDD | Acción territorial DEL con evento y auditoría | `servicios.tests_perfiles`, capturas 03–04 de perfiles | AM-15 |
+| Gobernanza y referencias de Oficina | Filtro compartido de organizaciones por territorio en web y REST de Oficina | Accesos directos de `servicios.tests_perfiles` | AM-16 |
+| Historia de metas y ponderadores | `VersionMeta`, migración 0015 y edición restringida al trimestre abierto | `servicios.tests_perfiles`, `servicios.tests_matriz` y `oficina.tests` | AM-17 |
+| Titularidad de casos y gestiones | Ficha titular asignada al crear, migración 0016 y validación por URL | `servicios.tests_perfiles` | AM-18 |
 
 Los casos de etapa 3 mantienen su condición de propuesta. [Trazabilidad de etapa 3](TRAZABILIDAD_ETAPA3.md)

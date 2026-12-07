@@ -370,3 +370,83 @@ sudo systemctl restart laserena &&
 sudo systemctl is-active laserena nginx
 git rev-parse HEAD
 ```
+
+## 9. Actualización de roles y responsabilidades
+
+Esta actualización usa la etiqueta anotada `sgr-rc-perfiles` de la rama `mejoras/auditoria-sgr`. Desde `sgr-rc-etapa7`, el plan esperado contiene `servicios.0015_version_meta` y `servicios.0016_caso_titular`. Se agrega la tabla de versiones con el objetivo, ponderador y número vigentes. La titularidad de los nuevos casos se guarda al registrarlos; los casos históricos siguen disponibles para consulta territorial y Coordinación conserva su edición. Conserva las cuentas, membresías y grupos existentes. Django vuelve a sincronizar los permisos base de los grupos existentes al migrar.
+
+### Verificaciones previas y respaldo
+
+Usar SSH o EC2 Instance Connect como en la sección 1. Confirmar que TI tiene una cuenta técnica activa con `is_staff` e `is_superuser` y que Coordinación tiene una cuenta municipal activa en el grupo explícito `Administrador`, sin esas marcas técnicas. Hacer la revisión de cuentas autorizadas en privado. La actualización no cambia las marcas ni las membresías. Esta consulta muestra exclusivamente conteos.
+
+```bash
+cd /var/www/negocio
+git status --short
+git diff --quiet && git diff --cached --quiet
+SGR_ANTERIOR=$(git rev-parse HEAD)
+git fetch origin refs/heads/mejoras/auditoria-sgr:refs/remotes/origin/mejoras/auditoria-sgr
+git fetch origin refs/tags/sgr-rc-perfiles:refs/tags/sgr-rc-perfiles
+SGR_CANDIDATA=$(git rev-parse 'sgr-rc-perfiles^{commit}')
+printf 'Anterior %s\nCandidata %s\n' "$SGR_ANTERIOR" "$SGR_CANDIDATA"
+git merge-base --is-ancestor "$SGR_CANDIDATA" origin/mejoras/auditoria-sgr
+git diff --name-status "$SGR_ANTERIOR" "$SGR_CANDIDATA"
+.venv/bin/python manage.py shell -c '
+from django.contrib.auth import get_user_model
+cuentas = get_user_model().objects.filter(is_active=True)
+print("Coordinación municipal:", cuentas.filter(groups__name="Administrador", is_staff=False, is_superuser=False).count())
+print("TI:", cuentas.filter(is_staff=True, is_superuser=True).count())
+print("Membresías CDD en cuentas técnicas:", cuentas.filter(groups__name="Administrador").exclude(is_staff=False, is_superuser=False).count())
+'
+```
+
+Si alguna cuenta operativa depende de privilegios TI, resolver la asignación con los responsables municipales antes del cambio. Un resultado cero en Coordinación impide completar la validación. Registrar el SHA anterior fuera de la terminal. Ensayar el plan de migración y su reversión con una copia, retener un respaldo fuera de la instancia y coordinar la pausa de escritores. Ejecutar el respaldo cifrado de la sección 2 usando `SGR_ID="previo-perfiles-$(date -u +%Y%m%dT%H%M%SZ)"`. Verificar el paquete y su recuperación antes de continuar. Guardar también Nginx, systemd, certificados y sus configuraciones privadas según la misma sección.
+
+### Instalación y validación
+
+Ejecutar en la misma terminal. `MEDIA_X_ACCEL=false` corresponde a la modalidad de archivos privados probada. Mantener el `.env`, directorio `media/`, base MariaDB y configuración TLS activos en sus ubicaciones. Confirmar manualmente el resultado de cada bloque antes de avanzar.
+
+```bash
+cd /var/www/negocio
+sudo systemctl stop laserena
+git switch --detach "$SGR_CANDIDATA"
+test "$(git rev-parse HEAD)" = "$SGR_CANDIDATA"
+.venv/bin/python --version
+.venv/bin/python -m pip check
+.venv/bin/python manage.py check
+.venv/bin/python manage.py migrate --plan
+```
+
+Si `git diff "$SGR_ANTERIOR" "$SGR_CANDIDATA" -- requirements.txt` muestra diferencias, aplicar la preparación de Python 3.11 de la sección 3, que conserva el entorno anterior. Desde etapa 7, el archivo de dependencias es el mismo. La etiqueta fija la revisión aun si la rama recibe cambios posteriores.
+
+```bash
+.venv/bin/python manage.py migrate --noinput &&
+.venv/bin/python manage.py migrate --check &&
+.venv/bin/python manage.py collectstatic --noinput &&
+sudo nginx -t &&
+sudo systemctl start laserena &&
+sudo systemctl reload nginx &&
+sudo systemctl is-active laserena nginx
+git rev-parse HEAD
+.venv/bin/python manage.py showmigrations servicios
+```
+
+Comprobar la respuesta HTTPS, la carga de Swagger y el acceso a evidencias de la sección 5. Con cuentas autorizadas de prueba, confirmar que CDD supervisa dos delegaciones y que la cuenta técnica carece de acceso municipal. Confirmar que PYG puede registrar, que otra cuenta autorizada aprueba y que el panel abierto actualiza. Probar una reasignación dentro del ámbito y otra rechazada fuera de él. Comprobar que una meta editada del trimestre abierto conserva su versión anterior. Completar los [casos AM-13 a AM-18](ACEPTACION_MUNICIPAL.md#aceptación-de-roles-y-responsabilidades).
+
+### Rollback
+
+Si se revierte esta revisión, conservar primero un respaldo adicional de la candidata para preservar las versiones de metas nuevas. Desde etapa 7, la migración es aditiva. El rollback de aplicación puede conservar la tabla adicional y mantener operativos los datos. El programa anterior omite escribir versiones mientras esté instalado. Antes de volver a desplegar, reconciliar cualquier meta modificada durante ese intervalo y ensayar los pasos con una copia.
+
+```bash
+cd /var/www/negocio
+sudo systemctl stop laserena
+git switch --detach "$SGR_ANTERIOR"
+.venv/bin/python manage.py check &&
+.venv/bin/python manage.py collectstatic --noinput &&
+sudo nginx -t &&
+sudo systemctl start laserena &&
+sudo systemctl reload nginx &&
+sudo systemctl is-active laserena nginx
+git rev-parse HEAD
+```
+
+Si se preparó otro entorno virtual, restaurar el anterior antes del `check` según la sección 7. Si TI requiere un rollback de esquema, ensayar `.venv/bin/python manage.py migrate servicios 0014` bajo el código candidato y con la aplicación detenida. Comparar antes `migrate servicios 0014 --plan`. El reverso elimina la tabla adicional de versiones y la columna nueva de titulares de casos, así que se requiere el respaldo verificado de la candidata. Si el origen tiene otras migraciones pendientes, recuperar según la sección 7 y reconciliar escrituras sobre una base aparte.

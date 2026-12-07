@@ -6,7 +6,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
-from laserena.permisos import con_permiso
+from laserena.permisos import acotar_territorio, con_permiso
 from servicios.models import Auditoria
 
 from .models import Directiva, Integrante, Membresia, NombramientoDirectivo, OrganizacionComunitaria
@@ -25,7 +25,7 @@ FICHAS = {
 
 @con_permiso("organizaciones.view_organizacioncomunitaria")
 def historial(request, pk):
-	organizacion = get_object_or_404(OrganizacionComunitaria, pk=pk)
+	organizacion = get_object_or_404(acotar_territorio(OrganizacionComunitaria.objects.all(), request.user, "territorio_id"), pk=pk)
 	return render(request, "organizaciones/gobernanza.html", {
 		"organizacion": organizacion,
 		"integrantes": organizacion.integrantes.all(),
@@ -46,7 +46,7 @@ def ficha(request, pk, tipo, registro=None):
 		raise Http404
 	modelo, titulo, campos, campo_ambito = FICHAS[tipo]
 	organizaciones = OrganizacionComunitaria.objects.select_for_update() if request.method == "POST" else OrganizacionComunitaria.objects.all()
-	organizacion = get_object_or_404(organizaciones, pk=pk)
+	organizacion = get_object_or_404(acotar_territorio(organizaciones, request.user, "territorio_id"), pk=pk)
 	if registro is None:
 		instancia = modelo(organizacion=organizacion) if campo_ambito == "organizacion" else modelo()
 	else:

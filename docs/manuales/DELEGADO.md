@@ -19,3 +19,9 @@
 Después de aprobar, comprueba el estado de la actividad y el cumplimiento del equipo. Si una actividad aprobada carece de puntaje, revisa su motivo en el detalle antes de solicitar un ajuste. Una foto ajena debe permanecer inaccesible. Si falla una propia, informa a soporte la fecha y código del registro sin adjuntar fotografías de personas en canales externos.
 
 [Demostración municipal](../DEMOSTRACION.md) · [Pruebas de aceptación](../ACEPTACION_MUNICIPAL.md)
+
+## Reasignar un compromiso
+
+Abre **Tubo** y el detalle de un compromiso activo. Selecciona **Reasignar responsable**, elige una ficha activa de tu delegación y escribe el motivo. Revisa que el nuevo responsable y el historial coincidan. Los compromisos realizados y desactivados se consultan como registro histórico. Las actividades y evidencias propias requieren otra cuenta habilitada para su revisión.
+
+[Matriz de permisos y responsabilidades](../AUDITORIA_PERFILES_SGR.md)

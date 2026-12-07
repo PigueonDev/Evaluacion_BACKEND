@@ -3,6 +3,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from institucional.models import Territorio
+from laserena.permisos import acotar_territorio
 
 from .models import OrganizacionComunitaria, conservar_registro_declarado
 
@@ -26,10 +27,12 @@ class OrganizacionForm(forms.ModelForm):
 			"registro_directiva": forms.NumberInput(attrs={"class": "form-control", "min": 0}),
 		}
 
-	def __init__(self, *args, **kwargs):
+	def __init__(self, *args, usuario=None, **kwargs):
 		super().__init__(*args, **kwargs)
 		campo = self.fields["territorio"]
 		campo.queryset = Territorio.objects.filter(Q(activo=True) | Q(pk=self.instance.territorio_id))
+		if usuario is not None:
+			campo.queryset = acotar_territorio(campo.queryset, usuario, "pk")
 		campo.to_field_name = "codigo"
 		if self.instance.territorio_id:
 			self.initial["territorio"] = self.instance.territorio.codigo

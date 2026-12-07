@@ -1,6 +1,7 @@
 """Pantallas de alta, edición y baja de los catálogos del alcance mínimo."""
 
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import ProtectedError, Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -242,9 +243,18 @@ def trimestre_metas(request, pk):
 	periodo = get_object_or_404(Periodo, pk=pk)
 	form = MetaFuncionarioForm(request.POST or None, periodo=periodo)
 	if request.method == "POST" and form.is_valid():
-		meta = form.save()
-		messages.success(request, f"Meta de {meta.funcionario.nombre_completo} en {meta.item.nombre}: {meta.objetivo} con ponderador {meta.ponderador} %.")
-		return redirect("institucional:trimestre_metas", pk=periodo.pk)
+		try:
+			with transaction.atomic():
+				meta = form.save()
+				Auditoria.objects.create(
+					usuario=request.user, accion="fijar_meta_personal", entidad="Meta", identificador=str(meta.pk),
+					valor_nuevo={"version": meta.version, "objetivo": str(meta.objetivo), "ponderador": str(meta.ponderador)},
+				)
+		except ValidationError as error:
+			form.add_error(None, error)
+		else:
+			messages.success(request, f"Meta de {meta.funcionario.nombre_completo} en {meta.item.nombre}: {meta.objetivo} con ponderador {meta.ponderador} %.")
+			return redirect("institucional:trimestre_metas", pk=periodo.pk)
 	personales = Meta.objects.filter(periodo=periodo, funcionario__isnull=False).select_related("funcionario", "funcionario__cargo", "item")
 	return render(request, "institucional/trimestres/metas.html", {
 		"periodo": periodo,

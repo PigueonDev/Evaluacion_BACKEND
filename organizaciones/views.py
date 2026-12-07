@@ -6,16 +6,16 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from laserena.filtros import parametro_permitido, texto_busqueda
-from laserena.permisos import con_permiso
+from laserena.permisos import acotar_territorio, con_permiso, exigir_ambito_operativo
 
 from .forms import OrganizacionForm
 from .models import OrganizacionComunitaria
 
 
-def _territorios():
+def _territorios(usuario):
 	from institucional.models import Territorio
 
-	return list(Territorio.objects.filter(Q(activo=True) | Q(organizaciones__isnull=False))
+	return list(acotar_territorio(Territorio.objects.filter(Q(activo=True) | Q(organizaciones__isnull=False)), usuario, "pk")
 		.values_list("codigo", "nombre").distinct())
 
 POR_PAGINA = 25
@@ -23,10 +23,11 @@ POR_PAGINA = 25
 
 @con_permiso("organizaciones.view_organizacioncomunitaria")
 def listado(request):
-	organizaciones = OrganizacionComunitaria.objects.select_related("territorio")
+	base = acotar_territorio(OrganizacionComunitaria.objects.select_related("territorio"), request.user, "territorio_id")
+	organizaciones = base
 	busqueda = texto_busqueda(request)
 	estado = parametro_permitido(request, "estado", dict(OrganizacionComunitaria.ESTADOS))
-	territorios = _territorios()
+	territorios = _territorios(request.user)
 	territorio = parametro_permitido(request, "territorio", dict(territorios))
 	tipo = parametro_permitido(request, "tipo", dict(OrganizacionComunitaria.TIPOS))
 	if busqueda:
@@ -43,7 +44,7 @@ def listado(request):
 	pagina = Paginator(organizaciones, POR_PAGINA).get_page(request.GET.get("pagina"))
 	parametros = request.GET.copy()
 	parametros.pop("pagina", None)
-	resumen = dict(OrganizacionComunitaria.objects.values_list("estado").annotate(total=Count("id")))
+	resumen = dict(base.values_list("estado").annotate(total=Count("id")))
 	contexto = {
 		"pagina": pagina,
 		"busqueda": busqueda,
@@ -63,7 +64,7 @@ def listado(request):
 
 @con_permiso("organizaciones.view_organizacioncomunitaria")
 def detalle(request, pk):
-	organizacion = get_object_or_404(OrganizacionComunitaria.objects.select_related("verificada_por", "territorio"), pk=pk)
+	organizacion = get_object_or_404(acotar_territorio(OrganizacionComunitaria.objects.select_related("verificada_por", "territorio"), request.user, "territorio_id"), pk=pk)
 	return render(request, "organizaciones/detalle.html", {
 		"organizacion": organizacion,
 		"estados": OrganizacionComunitaria.ESTADOS,
@@ -72,8 +73,9 @@ def detalle(request, pk):
 
 
 @con_permiso("organizaciones.add_organizacioncomunitaria")
+@exigir_ambito_operativo
 def crear(request):
-	form = OrganizacionForm(request.POST or None)
+	form = OrganizacionForm(request.POST or None, usuario=request.user)
 	if request.method == "POST" and form.is_valid():
 		organizacion = form.save()
 		messages.success(request, f"Organización «{organizacion}» creada en estado Sin verificar.")
@@ -83,8 +85,8 @@ def crear(request):
 
 @con_permiso("organizaciones.change_organizacioncomunitaria")
 def editar(request, pk):
-	organizacion = get_object_or_404(OrganizacionComunitaria, pk=pk)
-	form = OrganizacionForm(request.POST or None, instance=organizacion)
+	organizacion = get_object_or_404(acotar_territorio(OrganizacionComunitaria.objects.all(), request.user, "territorio_id"), pk=pk)
+	form = OrganizacionForm(request.POST or None, instance=organizacion, usuario=request.user)
 	if request.method == "POST" and form.is_valid():
 		form.save()
 		messages.success(request, "Organización actualizada.")
@@ -96,7 +98,7 @@ def editar(request, pk):
 
 @con_permiso("organizaciones.delete_organizacioncomunitaria")
 def eliminar(request, pk):
-	organizacion = get_object_or_404(OrganizacionComunitaria, pk=pk)
+	organizacion = get_object_or_404(acotar_territorio(OrganizacionComunitaria.objects.all(), request.user, "territorio_id"), pk=pk)
 	if request.method == "POST":
 		nombre = str(organizacion)
 		try:
@@ -113,7 +115,7 @@ def eliminar(request, pk):
 @con_permiso("organizaciones.verificar_organizacion")
 @require_POST
 def verificar(request, pk):
-	organizacion = get_object_or_404(OrganizacionComunitaria, pk=pk)
+	organizacion = get_object_or_404(acotar_territorio(OrganizacionComunitaria.objects.all(), request.user, "territorio_id"), pk=pk)
 	try:
 		organizacion.cambiar_estado(request.POST.get("estado", ""), request.user)
 	except ValidationError as error:

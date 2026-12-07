@@ -166,6 +166,7 @@ class Command(BaseCommand):
             identificacion="CASO-DEMO-001",
             defaults={
                 "nombre": "Persona usuaria de demostración",
+                "titular": equipo["social.demo"],
                 "solicitante": "Dirigente vecinal de demostración",
                 "delegacion": delegacion,
                 "tipo_atencion": "informes_sociales",
