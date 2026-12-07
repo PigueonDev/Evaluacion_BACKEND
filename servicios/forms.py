@@ -1,10 +1,11 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 
-from institucional.models import Delegacion, Funcionario, UnidadMunicipal
+from institucional.models import Delegacion, Funcionario, Territorio, UnidadMunicipal
 
 from .matriz import SECTORES_POR_DELEGACION
-from .models import MAXIMO_GESTIONES_POR_CASO, MOTIVO_RECHAZO_MAX, SUBATENCIONES_POR_TIPO, SUBATENCIONES_SOCIALES, TELEFONO_ACTIVIDAD, TIPOS_ATENCION_SOCIAL, Actividad, Caso, Compromiso, Gestion, ItemMedicion, Periodo, Servicio
+from .models import MAXIMO_GESTIONES_POR_CASO, MOTIVO_RECHAZO_MAX, SUBATENCIONES_POR_TIPO, SUBATENCIONES_SOCIALES, TELEFONO_ACTIVIDAD, TIPOS_ATENCION_SOCIAL, Actividad, Caso, Compromiso, Gestion, ItemMedicion, Periodo, Servicio, normalizar_solicitante_tubo
 
 FECHA = {"type": "date", "class": "form-control"}
 
@@ -19,9 +20,10 @@ class ActividadForm(forms.ModelForm):
 
 	class Meta:
 		model = Actividad
-		fields = ["fecha", "periodo", "item", "servicio", "descripcion", "accion", "solicitante", "contacto", "telefono", "derivado_a", "compromiso"]
+		fields = ["fecha", "motivo_ingreso_tardio", "periodo", "item", "servicio", "descripcion", "accion", "solicitante", "contacto", "telefono", "derivado_a", "compromiso"]
 		labels = {
-			"fecha": "Fecha",
+			"fecha": "Fecha de ejecución",
+			"motivo_ingreso_tardio": "Justificación de ingreso tardío",
 			"periodo": "Período",
 			"item": "Ítem de medición",
 			"servicio": "Servicio",
@@ -59,6 +61,11 @@ class ActividadForm(forms.ModelForm):
 		self.funcionario_fijo = funcionario
 		self.fields["fecha"].input_formats = ["%Y-%m-%d"]
 		self.fields["periodo"].queryset = Periodo.objects.filter(estado="abierto").order_by("-fecha_inicio")
+		self.fields["motivo_ingreso_tardio"].help_text = "Obligatoria si el trabajo ya se ejecutó otro día hábil de esta semana."
+		self.fields["motivo_ingreso_tardio"].widget.attrs["class"] = "form-control"
+		if self.instance.pk:
+			for campo in ("fecha", "periodo", "motivo_ingreso_tardio"):
+				self.fields[campo].disabled = True
 		# La tasa del tubo se calcula con los compromisos; no se registra como actividad.
 		items = ItemMedicion.objects.filter(activo=True).exclude(tipo_medicion="tasa_tubo")
 		titular = funcionario or (self.instance.funcionario if self.instance.pk else None)
@@ -73,19 +80,41 @@ class ActividadForm(forms.ModelForm):
 		self.fields["solicitante"].required = False
 		self.fields["contacto"].required = False
 		self.fields["telefono"].required = False
-		self.fields["compromiso"].required = False
-		compromisos = Compromiso.objects.filter(activo=True).select_related("delegacion")
-		if funcionario is not None:
-			compromisos = compromisos.filter(delegacion=funcionario.delegacion)
-			self.fields.pop("funcionario")
-		elif self.instance.pk:
+		if titular is not None:
 			self.fields.pop("funcionario")
 		else:
 			self.fields["funcionario"].queryset = Funcionario.objects.filter(activo=True).select_related("delegacion")
 			self.fields["funcionario"].required = True
-		self.fields["compromiso"].queryset = compromisos
+		self._preparar_compromisos(titular, self.instance.compromiso_id if self.instance.pk else None)
 		for campo in self.fields.values():
 			campo.error_messages["required"] = "Este campo es obligatorio."
+
+	def _preparar_compromisos(self, titular, actual_id):
+		disponibles = Compromiso.objects.abiertos()
+		if actual_id:
+			disponibles = Compromiso.objects.filter(Q(pk=actual_id) | Q(pk__in=disponibles.order_by().values("pk")))
+		if titular is not None:
+			disponibles = disponibles.filter(delegacion_id=titular.delegacion_id)
+		else:
+			disponibles = disponibles.filter(delegacion__activa=True)
+		disponibles = disponibles.select_related("delegacion").order_by("fecha_comprometida", "pk")
+		campo = self.fields["compromiso"]
+		campo.required = False
+		campo.queryset = disponibles
+		opciones = {}
+		for compromiso in disponibles:
+			clave = (compromiso.delegacion_id, normalizar_solicitante_tubo(compromiso.solicitante), compromiso.fecha_comprometida)
+			if clave not in opciones or compromiso.pk == actual_id:
+				opciones[clave] = compromiso
+		choices = [("", "Sin ingreso al tubo")]
+		for compromiso in opciones.values():
+			etiqueta = str(compromiso)
+			if titular is None:
+				etiqueta = f"{etiqueta} · {compromiso.delegacion.nombre}"
+			if compromiso.pk == actual_id and not compromiso.abierto:
+				etiqueta = f"{etiqueta} · Vínculo actual ({compromiso.get_estado_display() if compromiso.activo else 'Desactivado'})"
+			choices.append((compromiso.pk, etiqueta))
+		campo.choices = choices
 
 	def clean_telefono(self):
 		telefono = (self.cleaned_data.get("telefono") or "").strip()
@@ -300,7 +329,7 @@ class GestionForm(forms.ModelForm):
 			"actividad": forms.Select(attrs={"class": "form-select"}),
 		}
 
-	def __init__(self, *args, caso=None, **kwargs):
+	def __init__(self, *args, caso=None, titular=None, **kwargs):
 		super().__init__(*args, **kwargs)
 		self.caso = caso or self.instance.caso
 		self.fields["fecha"].input_formats = ["%Y-%m-%d"]
@@ -317,6 +346,8 @@ class GestionForm(forms.ModelForm):
 			choices=[(n, f"Gestión {n}") for n in numeros_libres],
 		)
 		actividades = Actividad.objects.filter(funcionario__delegacion=self.caso.delegacion).exclude(estado="anulada")
+		if titular is not None:
+			actividades = actividades.filter(funcionario=titular)
 		usadas = Gestion.objects.exclude(actividad__isnull=True)
 		if self.instance.pk:
 			usadas = usadas.exclude(pk=self.instance.pk)
@@ -358,6 +389,10 @@ class GestionForm(forms.ModelForm):
 
 
 class CompromisoForm(forms.ModelForm):
+	territorio = forms.CharField(
+		label="Territorio o sector", max_length=160,
+		widget=forms.TextInput(attrs={"class": "form-control", "list": "sectores-delegacion"}),
+	)
 	observacion_cambio = forms.CharField(
 		label="Observación del cambio de estado",
 		required=False,
@@ -379,7 +414,6 @@ class CompromisoForm(forms.ModelForm):
 			"solicitante": "Solicitante",
 			"rut": "RUT",
 			"telefono": "Teléfono",
-			"territorio": "Territorio o sector",
 			"area_apoyo": "Área o persona de apoyo",
 			"descripcion": "Descripción",
 			"fecha_comprometida": "Fecha comprometida",
@@ -396,16 +430,17 @@ class CompromisoForm(forms.ModelForm):
 			"solicitante": forms.TextInput(attrs={"class": "form-control", "data-autocompletar": "solicitante", "autocomplete": "off"}),
 			"rut": forms.TextInput(attrs={"class": "form-control", "placeholder": "12.345.678-5", "data-autocompletar": "rut", "autocomplete": "off"}),
 			"telefono": forms.TextInput(attrs={"class": "form-control", "inputmode": "tel", "data-autocompletar": "telefono", "autocomplete": "off"}),
-			"territorio": forms.TextInput(attrs={"class": "form-control", "list": "sectores-delegacion"}),
 			"descripcion": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
 			"fecha_comprometida": forms.DateInput(attrs={"type": "date", "class": "form-control"}, format="%Y-%m-%d"),
 			"observacion": forms.Textarea(attrs={"class": "form-control", "rows": 2}),
 			"estado": forms.Select(attrs={"class": "form-select"}),
 		}
 
-	def __init__(self, *args, delegacion=None, edicion=False, **kwargs):
+	def __init__(self, *args, delegacion=None, edicion=False, mantener_responsable=False, **kwargs):
 		super().__init__(*args, **kwargs)
 		self.edicion = edicion
+		if self.instance.territorio_catalogo_id:
+			self.initial["territorio"] = self.instance.territorio
 		self.fields["fecha_comprometida"].input_formats = ["%Y-%m-%d"]
 		self.fields["fecha_solicitud"].input_formats = ["%Y-%m-%d"]
 		self.fields["fecha_solicitud"].required = False
@@ -427,6 +462,10 @@ class CompromisoForm(forms.ModelForm):
 		else:
 			self.fields["delegacion"].queryset = Delegacion.objects.filter(activa=True)
 			self.fields["responsable"].queryset = Funcionario.objects.filter(activo=True).select_related("delegacion")
+		if mantener_responsable:
+			campo = self.fields["responsable"]
+			campo.queryset = Funcionario.objects.filter(pk=self.instance.responsable_id)
+			campo.disabled = True
 		if not edicion:
 			self.fields.pop("estado")
 			self.fields.pop("observacion_cambio")
@@ -455,3 +494,26 @@ class CompromisoForm(forms.ModelForm):
 		if self.edicion and "estado" in cleaned and not self.instance.puede_transitar(cleaned["estado"]):
 			self.add_error("estado", "Esa transición de estado no está permitida.")
 		return cleaned
+
+	def save(self, commit=True):
+		compromiso = super().save(commit=False)
+		compromiso.territorio_catalogo = Territorio.desde_texto(self.cleaned_data["territorio"])
+		if commit:
+			compromiso.save()
+		return compromiso
+
+class ReasignacionCompromisoForm(forms.Form):
+	responsable = forms.ModelChoiceField(
+		queryset=Funcionario.objects.none(), label="Nuevo responsable",
+		widget=forms.Select(attrs={"class": "form-select"}),
+	)
+	motivo = forms.CharField(
+		max_length=280, label="Motivo de la reasignación",
+		widget=forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+	)
+
+	def __init__(self, *args, compromiso, **kwargs):
+		super().__init__(*args, **kwargs)
+		self.fields["responsable"].queryset = Funcionario.objects.filter(
+			delegacion_id=compromiso.delegacion_id, activo=True,
+		).exclude(pk=compromiso.responsable_id)

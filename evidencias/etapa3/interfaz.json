@@ -1,0 +1,486 @@
+[
+  {
+    "caso": 1,
+    "usuario": "anónimo",
+    "ruta": "/acceso/",
+    "esperado": [
+      200,
+      "/acceso/"
+    ],
+    "obtenido": [
+      200,
+      "/acceso/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-01.png",
+    "filtro": "",
+    "texto_esperado": "Acceso funcionarios",
+    "texto_visible": true,
+    "viewport": 390,
+    "ancho": 390,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 2,
+    "usuario": "anónimo",
+    "ruta": "/panel/",
+    "esperado": [
+      200,
+      "/acceso/"
+    ],
+    "obtenido": [
+      200,
+      "/acceso/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-02.png",
+    "filtro": "",
+    "texto_esperado": "Acceso funcionarios",
+    "texto_visible": true,
+    "viewport": 1366,
+    "ancho": 1366,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 3,
+    "usuario": "anónimo",
+    "ruta": "/acceso/recuperar/",
+    "esperado": [
+      200,
+      "/acceso/recuperar/enviado/"
+    ],
+    "obtenido": [
+      200,
+      "/acceso/recuperar/enviado/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-03.png",
+    "filtro": "",
+    "texto_esperado": "Revisa tu correo",
+    "texto_visible": true,
+    "viewport": 390,
+    "ancho": 390,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 4,
+    "usuario": "admin-qa",
+    "ruta": "/administracion/usuarios/",
+    "esperado": [
+      200,
+      "/administracion/usuarios/"
+    ],
+    "obtenido": [
+      200,
+      "/administracion/usuarios/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-04.png",
+    "filtro": "operador-qa",
+    "texto_esperado": "operador-qa",
+    "texto_visible": true,
+    "viewport": 1366,
+    "ancho": 1366,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 5,
+    "usuario": "admin-qa",
+    "ruta": "/administracion/grupos/",
+    "esperado": [
+      200,
+      "/administracion/grupos/"
+    ],
+    "obtenido": [
+      200,
+      "/administracion/grupos/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-05.png",
+    "filtro": "Supervisor",
+    "texto_esperado": "Supervisor",
+    "texto_visible": true,
+    "viewport": 390,
+    "ancho": 390,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 6,
+    "usuario": "admin-qa",
+    "ruta": "/servicios/panel-municipal/",
+    "esperado": [
+      200,
+      "/servicios/panel-municipal/"
+    ],
+    "obtenido": [
+      200,
+      "/servicios/panel-municipal/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-06.png",
+    "filtro": "",
+    "texto_esperado": "Actividades registradas",
+    "texto_visible": true,
+    "viewport": 1366,
+    "ancho": 1366,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 7,
+    "usuario": "admin-qa",
+    "ruta": "/administracion/delegaciones/",
+    "esperado": [
+      200,
+      "/administracion/delegaciones/"
+    ],
+    "obtenido": [
+      200,
+      "/administracion/delegaciones/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-07.png",
+    "filtro": "Delegación QA",
+    "texto_esperado": "Delegación QA",
+    "texto_visible": true,
+    "viewport": 390,
+    "ancho": 390,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 8,
+    "usuario": "admin-qa",
+    "ruta": "/administracion/territorios/",
+    "esperado": [
+      200,
+      "/administracion/territorios/"
+    ],
+    "obtenido": [
+      200,
+      "/administracion/territorios/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-08.png",
+    "filtro": "CENTRO-QA",
+    "texto_esperado": "Centro QA",
+    "texto_visible": true,
+    "viewport": 1366,
+    "ancho": 1366,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 9,
+    "usuario": "admin-qa",
+    "ruta": "/administracion/trimestres/",
+    "esperado": [
+      200,
+      "/administracion/trimestres/"
+    ],
+    "obtenido": [
+      200,
+      "/administracion/trimestres/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-09.png",
+    "filtro": "",
+    "texto_esperado": "Período QA",
+    "texto_visible": true,
+    "viewport": 390,
+    "ancho": 390,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 10,
+    "usuario": "supervisor-qa",
+    "ruta": "/servicios/aprobaciones/",
+    "esperado": [
+      200,
+      "/servicios/aprobaciones/"
+    ],
+    "obtenido": [
+      200,
+      "/servicios/aprobaciones/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-10.png",
+    "filtro": "",
+    "texto_esperado": "No hay actividades pendientes esta semana.",
+    "texto_visible": true,
+    "viewport": 1366,
+    "ancho": 1366,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 11,
+    "usuario": "supervisor-qa",
+    "ruta": "/oficina/ausencias/registrar/",
+    "esperado": [
+      200,
+      "/oficina/ausencias/registrar/"
+    ],
+    "obtenido": [
+      200,
+      "/oficina/ausencias/registrar/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-11.png",
+    "filtro": "",
+    "texto_esperado": "Funcionario",
+    "texto_visible": true,
+    "viewport": 390,
+    "ancho": 390,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 12,
+    "usuario": "supervisor-qa",
+    "ruta": "/oficina/felicitaciones-y-reclamos/",
+    "esperado": [
+      200,
+      "/oficina/felicitaciones-y-reclamos/"
+    ],
+    "obtenido": [
+      200,
+      "/oficina/felicitaciones-y-reclamos/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-12.png",
+    "filtro": "",
+    "texto_esperado": "No hay felicitaciones ni reclamos registrados.",
+    "texto_visible": true,
+    "viewport": 1366,
+    "ancho": 1366,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 13,
+    "usuario": "supervisor-qa",
+    "ruta": "/oficina/cartas/",
+    "esperado": [
+      200,
+      "/oficina/cartas/"
+    ],
+    "obtenido": [
+      200,
+      "/oficina/cartas/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-13.png",
+    "filtro": "QA-vacío",
+    "texto_esperado": "No hay cartas con esos filtros.",
+    "texto_visible": true,
+    "viewport": 390,
+    "ancho": 390,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 14,
+    "usuario": "supervisor-qa",
+    "ruta": "/organizaciones/",
+    "esperado": [
+      200,
+      "/organizaciones/"
+    ],
+    "obtenido": [
+      200,
+      "/organizaciones/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-14.png",
+    "filtro": "Organización sintética QA",
+    "texto_esperado": "Organización sintética QA",
+    "texto_visible": true,
+    "viewport": 1366,
+    "ancho": 1366,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 15,
+    "usuario": "supervisor-qa",
+    "ruta": "/administracion/usuarios/",
+    "esperado": [
+      403,
+      "/administracion/usuarios/"
+    ],
+    "obtenido": [
+      403,
+      "/administracion/usuarios/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-15.png",
+    "filtro": "",
+    "texto_esperado": "Acceso restringido",
+    "texto_visible": true,
+    "viewport": 390,
+    "ancho": 390,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 16,
+    "usuario": "operador-qa",
+    "ruta": "/servicios/actividades/nueva/",
+    "esperado": [
+      200,
+      "/servicios/actividades/nueva/"
+    ],
+    "obtenido": [
+      200,
+      "/servicios/actividades/nueva/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-16.png",
+    "filtro": "",
+    "texto_esperado": "Guardar actividad",
+    "texto_visible": true,
+    "viewport": 1366,
+    "ancho": 1366,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 17,
+    "usuario": "operador-qa",
+    "ruta": "/servicios/casos/",
+    "esperado": [
+      200,
+      "/servicios/casos/"
+    ],
+    "obtenido": [
+      200,
+      "/servicios/casos/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-17.png",
+    "filtro": "QA-vacío",
+    "texto_esperado": "No hay casos para este filtro.",
+    "texto_visible": true,
+    "viewport": 390,
+    "ancho": 390,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 18,
+    "usuario": "operador-qa",
+    "ruta": "/oficina/beneficios/",
+    "esperado": [
+      200,
+      "/oficina/beneficios/"
+    ],
+    "obtenido": [
+      200,
+      "/oficina/beneficios/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-18.png",
+    "filtro": "QA-vacío",
+    "texto_esperado": "No hay beneficios con esos filtros.",
+    "texto_visible": true,
+    "viewport": 1366,
+    "ancho": 1366,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 19,
+    "usuario": "operador-qa",
+    "ruta": "/oficina/ausencias/",
+    "esperado": [
+      200,
+      "/oficina/ausencias/"
+    ],
+    "obtenido": [
+      200,
+      "/oficina/ausencias/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-19.png",
+    "filtro": "QA-vacío",
+    "texto_esperado": "No hay ausencias registradas.",
+    "texto_visible": true,
+    "viewport": 390,
+    "ancho": 390,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 20,
+    "usuario": "operador-qa",
+    "ruta": "/servicios/aprobaciones/",
+    "esperado": [
+      403,
+      "/servicios/aprobaciones/"
+    ],
+    "obtenido": [
+      403,
+      "/servicios/aprobaciones/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-20.png",
+    "filtro": "",
+    "texto_esperado": "Acceso restringido",
+    "texto_visible": true,
+    "viewport": 1366,
+    "ancho": 1366,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 21,
+    "usuario": "operador-qa",
+    "ruta": "/administracion/grupos/",
+    "esperado": [
+      403,
+      "/administracion/grupos/"
+    ],
+    "obtenido": [
+      403,
+      "/administracion/grupos/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-21.png",
+    "filtro": "",
+    "texto_esperado": "Acceso restringido",
+    "texto_visible": true,
+    "viewport": 390,
+    "ancho": 390,
+    "idioma": "es",
+    "hallazgos_axe": []
+  },
+  {
+    "caso": 22,
+    "usuario": "operador-qa",
+    "ruta": "/organizaciones/",
+    "esperado": [
+      200,
+      "/organizaciones/"
+    ],
+    "obtenido": [
+      200,
+      "/organizaciones/"
+    ],
+    "estado": "aprobado",
+    "captura": "UI-22.png",
+    "filtro": "Organización sintética QA",
+    "texto_esperado": "Organización sintética QA",
+    "texto_visible": true,
+    "viewport": 1366,
+    "ancho": 1366,
+    "idioma": "es",
+    "hallazgos_axe": []
+  }
+]

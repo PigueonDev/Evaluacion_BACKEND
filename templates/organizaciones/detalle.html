@@ -23,6 +23,7 @@
                 </dl>
                 <div class="d-flex flex-wrap gap-2">
                     <a class="btn btn-outline-secondary" href="{% url 'organizaciones:listado' %}">Volver al listado</a>
+                    <a class="btn btn-outline-primary" href="{% url 'organizaciones:gobernanza' organizacion.pk %}">Membresías y directivas</a>
                     {% if perms.organizaciones.change_organizacioncomunitaria %}<a class="btn btn-primary" href="{% url 'organizaciones:editar' organizacion.pk %}">Editar</a>{% endif %}
                     {% if perms.organizaciones.delete_organizacioncomunitaria %}<a class="btn btn-outline-danger" href="{% url 'organizaciones:eliminar' organizacion.pk %}">Eliminar</a>{% endif %}
                 </div>

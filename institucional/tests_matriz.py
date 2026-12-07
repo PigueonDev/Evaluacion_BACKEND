@@ -1,4 +1,9 @@
+from secrets import token_urlsafe
+from unittest.mock import patch
+
 from io import StringIO
+
+from institucional.models import Territorio
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -27,7 +32,7 @@ class MantenedoresMatrizTest(TestCase):
 		self.admin = cuenta("adm", GRUPO_ADMINISTRADOR)
 
 	def test_solo_el_administrador_entra(self):
-		centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio="-", enfoque="-")
+		centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio=Territorio.desde_texto("-"), enfoque="-")
 		supervisor = cuenta("sup", GRUPO_SUPERVISOR)
 		Funcionario.objects.create(usuario=supervisor, identificador="S-1", nombre_completo="S", delegacion=centro, cargo=Cargo.objects.get(nombre="Delegado"))
 		self.client.force_login(supervisor)
@@ -61,7 +66,7 @@ class UsuarioCargoMatrizTest(TestCase):
 	def setUp(self):
 		call_command("cargar_matriz", stdout=StringIO())
 		asignar_grupo(get_user_model().objects.create_user(username="semilla"), GRUPO_ADMINISTRADOR)
-		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio="-", enfoque="-")
+		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio=Territorio.desde_texto("-"), enfoque="-")
 
 	def datos(self, cargo, grupo, **extra):
 		datos = {
@@ -89,9 +94,10 @@ class UsuarioCargoMatrizTest(TestCase):
 
 class DatosDemoMatrizTest(TestCase):
 	def test_cuentas_por_cargo_e_idempotencia(self):
-		call_command("cargar_datos_demo", stdout=StringIO())
-		actividades = Actividad.objects.count()
-		call_command("cargar_datos_demo", stdout=StringIO())
+		with self.settings(DEBUG=True), patch.dict("os.environ", {"SGR_DEMO_PASSWORD": token_urlsafe(24)}):
+			call_command("cargar_datos_demo", stdout=StringIO())
+			actividades = Actividad.objects.count()
+			call_command("cargar_datos_demo", stdout=StringIO())
 		self.assertEqual(Actividad.objects.count(), actividades)
 		self.assertEqual(Periodo.objects.filter(estado="abierto").count(), 1)
 		for username, _, grupo, _, _, cargo, codigo_area, _ in CUENTAS_DEMO:

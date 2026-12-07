@@ -136,8 +136,8 @@ def grupo_usuario(user):
     """Grupo SGR del usuario. Si tuviera varios, manda el de mayor nivel."""
     if user is None or not getattr(user, "is_authenticated", False) or not user.is_active:
         return None
-    if user.is_superuser:
-        return GRUPO_ADMINISTRADOR
+    if user.is_staff or user.is_superuser:
+        return None
     if not hasattr(user, "_grupo_sgr"):
         nombres = set(user.groups.values_list("name", flat=True))
         user._grupo_sgr = next((grupo for grupo in GRUPOS_SGR if grupo in nombres), None)
@@ -158,6 +158,45 @@ def es_supervisor(user):
 
 def es_administrativo(user):
     return grupo_usuario(user) == GRUPO_ADMINISTRATIVO
+
+
+def perfil_supervisor_con_cargo(user, sigla, nombre):
+    if not es_supervisor(user):
+        return None
+    perfil = perfil_funcionario(user)
+    if not perfil or not perfil.activo:
+        return None
+    cargo = perfil.cargo
+    coincide = cargo.sigla == sigla or (not cargo.sigla and cargo.nombre == nombre)
+    return perfil if cargo.activo and coincide else None
+
+
+def es_pyg_operativo(user):
+    return bool(perfil_supervisor_con_cargo(user, "PYG", "Profesional de Planificación y Gestión"))
+
+
+def perfil_delegado(user):
+    return perfil_supervisor_con_cargo(user, "DEL", "Delegado")
+
+
+def es_ti(user):
+    return bool(getattr(user, "is_authenticated", False) and user.is_active and user.is_staff and user.is_superuser)
+
+
+PERMISOS_REGISTRO_PYG = frozenset({
+    "servicios.add_actividad", "servicios.change_actividad", "servicios.add_evidencia",
+    "servicios.change_tareapreparatoria",
+})
+
+
+def permiso_operativo(user, codigo):
+    return user.has_perm(codigo) or (codigo in PERMISOS_REGISTRO_PYG and es_pyg_operativo(user))
+
+
+def puede_registrar_actividades(user):
+    return tiene_ambito_operativo(user) and (
+        es_administrador(user) or es_administrativo(user) or es_pyg_operativo(user)
+    )
 
 
 def permite_grupo(user, grupos):
@@ -200,7 +239,7 @@ def con_permiso(codigo):
         def _wrapped(request, *args, **kwargs):
             if not es_personal(request.user):
                 return redirect_to_login(request.get_full_path(), login_url=settings.LOGIN_URL)
-            if not request.user.has_perm(codigo):
+            if not permiso_operativo(request.user, codigo):
                 return _denegado(request)
             return view(request, *args, **kwargs)
 
@@ -213,6 +252,18 @@ solo_administrador = solo_perfiles()
 solo_supervisor = solo_perfiles(GRUPO_SUPERVISOR)
 solo_administrativo = solo_perfiles(GRUPO_ADMINISTRATIVO)
 solo_personal = solo_perfiles(*GRUPOS_OPERATIVOS)
+
+
+def solo_registro_actividades(view):
+    @wraps(view)
+    def _wrapped(request, *args, **kwargs):
+        if not es_personal(request.user):
+            return redirect_to_login(request.get_full_path(), login_url=settings.LOGIN_URL)
+        if not puede_registrar_actividades(request.user):
+            return _denegado(request)
+        return view(request, *args, **kwargs)
+
+    return _wrapped
 
 
 class RolMiddleware:
@@ -237,6 +288,8 @@ def contexto_perfil(request):
         "es_administrador": grupo == GRUPO_ADMINISTRADOR,
         "es_supervisor": grupo == GRUPO_SUPERVISOR,
         "es_administrativo": grupo == GRUPO_ADMINISTRATIVO,
+        "puede_registrar_actividades": puede_registrar_actividades(request.user),
+        "es_ti": es_ti(request.user),
     }
 
 
@@ -258,12 +311,40 @@ def perfil_de_ambito(user):
     return perfil
 
 
-def acotar_ambito(queryset, user, campo):
-    """Limita la consulta a la delegación del funcionario. El Administrador ve todo el municipio."""
-    perfil = perfil_de_ambito(user)
-    if perfil is None:
+def acotar_territorio(queryset, user, campo):
+    if es_administrador(user):
         return queryset
-    return queryset.filter(**{campo: perfil.delegacion_id})
+    perfil = perfil_de_ambito(user)
+    if not perfil or not perfil.activo:
+        return queryset.none()
+    return queryset.filter(**{campo: perfil.delegacion.territorio_id})
+
+
+def tiene_ambito_operativo(user):
+    if es_administrador(user):
+        return True
+    perfil = perfil_funcionario(user)
+    return bool(es_personal(user) and perfil and perfil.activo)
+
+
+def exigir_ambito_operativo(view):
+    """Guardia para altas territoriales, después del control de rol o permiso."""
+    @wraps(view)
+    def _wrapped(request, *args, **kwargs):
+        if not tiene_ambito_operativo(request.user):
+            return _denegado(request)
+        return view(request, *args, **kwargs)
+
+    return _wrapped
+
+
+def acotar_ambito(queryset, user, campo):
+    """Limita los datos territoriales al ámbito de una ficha activa o de Coordinación."""
+    if es_administrador(user):
+        return queryset
+    if not tiene_ambito_operativo(user):
+        return queryset.none()
+    return queryset.filter(**{campo: perfil_funcionario(user).delegacion_id})
 
 
 # --- 6. API (Django REST Framework y SimpleJWT) --------------------------------------------
@@ -313,9 +394,9 @@ def permiso_modelo(recurso, acciones=None):
 
         def has_permission(self, request, view):
             accion = mapa.get(request.method)
-            if accion is None or not es_personal(request.user):
+            if accion is None or not tiene_ambito_operativo(request.user):
                 return False
-            return request.user.has_perm(codigo_permiso(recurso, accion))
+            return permiso_operativo(request.user, codigo_permiso(recurso, accion))
 
     PermisoModelo.__name__ = f"Permiso_{recurso.replace('.', '_')}"
     return PermisoModelo

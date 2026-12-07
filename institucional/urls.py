@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import mantenedores, views
+from . import importacion_metas, mantenedores, salud, views
 
 app_name = "institucional"
 
@@ -18,6 +18,8 @@ urlpatterns = [
     path("acceso/recuperar/listo/", views.RecuperarClaveListoView.as_view(), name="recuperar_listo"),
     path("panel/", views.mi_panel, name="mi_panel"),
     path("administracion/", views.panel, name="panel"),
+    path("administracion/salud/", salud.estado, name="salud"),
+    path("administracion/trimestres/importar-metas/", importacion_metas.importar, name="importar_metas"),
     path("administracion/cuentas/", views.cuentas, name="cuentas"),
     path("administracion/usuarios/", views.usuarios, name="usuarios"),
     path("administracion/usuarios/nuevo/", views.usuario_crear, name="usuario_crear"),
@@ -51,6 +53,7 @@ urlpatterns = [
     path("administracion/trimestres/nuevo/", mantenedores.trimestre_crear, name="trimestre_crear"),
     path("administracion/trimestres/<int:pk>/estado/", mantenedores.trimestre_estado, name="trimestre_estado"),
     path("administracion/trimestres/<int:pk>/metas/", mantenedores.trimestre_metas, name="trimestre_metas"),
+    path("administracion/trimestres/<int:pk>/calendario/", mantenedores.calendario_periodo, name="calendario_periodo"),
     path("administracion/tipos-atencion/", mantenedores.tipos_atencion, name="tipos_atencion"),
     path("administracion/tipos-atencion/nuevo/", mantenedores.tipo_crear, name="tipo_crear"),
     path("administracion/tipos-atencion/<int:pk>/editar/", mantenedores.tipo_editar, name="tipo_editar"),

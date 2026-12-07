@@ -1,7 +1,13 @@
+from io import StringIO
+from secrets import token_urlsafe
+from unittest.mock import patch
+
 import os
 import re
 import shutil
 import tempfile
+from institucional.models import Territorio
+
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -19,7 +25,7 @@ from laserena.permisos import GRUPO_ADMINISTRADOR, GRUPO_ADMINISTRATIVO, GRUPO_S
 
 from .models import Cargo, Delegacion, Funcionario
 
-CLAVE = "Serena-demo-2026"
+CLAVE = "Clave-sintetica-QA-2026"
 
 
 def crear_usuario(username, grupo=None, delegacion=None, cargo=None, **extra):
@@ -36,7 +42,7 @@ class AccesoFuncionariosTest(TestCase):
 		cache.clear()
 		self.admin = crear_usuario("admin-demo", GRUPO_ADMINISTRADOR)
 		self.vecino = crear_usuario("vecino-demo")
-		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio="Centro histórico", enfoque="Demo")
+		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio=Territorio.desde_texto("Centro histórico"), enfoque="Demo")
 		self.cargo = Cargo.objects.create(nombre="Gestor")
 
 	def test_paginas_publicas_muestran_boton_de_acceso(self):
@@ -74,6 +80,9 @@ class AccesoFuncionariosTest(TestCase):
 		self.client.force_login(crear_usuario("sup2", GRUPO_SUPERVISOR, self.centro, self.cargo))
 		self.assertEqual(self.client.get(url).status_code, 401)
 		self.client.force_login(self.admin)
+		self.assertEqual(self.client.get(url).status_code, 401)
+		ti = get_user_model().objects.create_superuser("ti-sintetico", password=CLAVE)
+		self.client.force_login(ti)
 		self.assertEqual(self.client.get(url).status_code, 204)
 
 	def test_cerrar_sesion(self):
@@ -206,6 +215,46 @@ class SeguridadSitioTest(TestCase):
 			self.assertEqual(respuesta.status_code, 200)
 			self.assertIn("attachment", respuesta["Content-Disposition"])
 
+	def test_descarga_de_adjuntos_respeta_delegacion_y_titularidad(self):
+		from datetime import date
+
+		from oficina.models import Reconocimiento
+		from servicios.models import Actividad, Evidencia, ItemMedicion, Periodo
+
+		cargo = Cargo.objects.create(nombre="Cargo QA")
+		centro = Delegacion.objects.create(nombre="Delegación A", slug="qa-a", territorio=Territorio.desde_texto("Zona A"))
+		norte = Delegacion.objects.create(nombre="Delegación B", slug="qa-b", territorio=Territorio.desde_texto("Zona B"))
+		titular = crear_usuario("titular-qa", GRUPO_ADMINISTRATIVO, centro, cargo)
+		colega = crear_usuario("colega-qa", GRUPO_ADMINISTRATIVO, centro, cargo)
+		otro = crear_usuario("supervisor-b", GRUPO_SUPERVISOR, norte, cargo)
+		sin_ficha = crear_usuario("sin-ficha", GRUPO_SUPERVISOR)
+		fecha = date(2026, 6, 17)
+		periodo = Periodo.objects.create(nombre="QA", fecha_inicio=fecha, fecha_termino=fecha)
+		actividad = Actividad.objects.create(
+			funcionario=titular.perfil_sgr, item=ItemMedicion.objects.create(codigo="QA", nombre="Prueba"),
+			periodo=periodo, fecha=fecha, descripcion="Prueba", accion="Verificar",
+		)
+		evidencia = Evidencia.objects.create(actividad=actividad, autor=titular, archivo="evidencias/acta.pdf")
+		ruta = "reconocimientos/prueba.pdf"
+		os.makedirs(os.path.join(self.directorio, "reconocimientos"))
+		with open(os.path.join(self.directorio, ruta), "wb") as archivo:
+			archivo.write(b"%PDF-1.4 fixture")
+		Reconocimiento.objects.create(
+			tipo="felicitacion", funcionario=titular.perfil_sgr, periodo=periodo,
+			fecha=fecha, registrado_por=self.admin, respaldo=ruta, usuario_nombre="Caso sintético",
+		)
+		with self.settings(MEDIA_ROOT=self.directorio, MEDIA_X_ACCEL=False):
+			for usuario, esperado_evidencia, esperado_respaldo in (
+				(titular, 200, 200), (colega, 200, 404), (otro, 404, 404), (sin_ficha, 404, 404),
+			):
+				with self.subTest(usuario=usuario.username):
+					self.client.force_login(usuario)
+					respuesta = self.client.get(evidencia.archivo.url)
+					self.assertEqual(respuesta.status_code, esperado_evidencia)
+					if esperado_evidencia == 200:
+						self.assertIn("no-store", respuesta["Cache-Control"])
+					self.assertEqual(self.client.get(f"/media/{ruta}").status_code, esperado_respaldo)
+
 	def test_evidencias_bloquean_salto_de_directorio(self):
 		self.client.force_login(self.admin)
 		with self.settings(MEDIA_ROOT=self.directorio, MEDIA_X_ACCEL=False):
@@ -238,7 +287,7 @@ class SeguridadSitioTest(TestCase):
 class PerfilesYMantenedorUsuariosTest(TestCase):
 	def setUp(self):
 		cache.clear()
-		self.centro = Delegacion.objects.create(nombre="Centro admin", slug="centro-admin", territorio="Centro", enfoque="Demo")
+		self.centro = Delegacion.objects.create(nombre="Centro admin", slug="centro-admin", territorio=Territorio.desde_texto("Centro"), enfoque="Demo")
 		self.cargo = Cargo.objects.create(nombre="Gestor admin")
 		self.admin = crear_usuario("admin-local", GRUPO_ADMINISTRADOR, self.centro, self.cargo)
 		self.client.force_login(self.admin)
@@ -321,8 +370,22 @@ class PerfilesYMantenedorUsuariosTest(TestCase):
 			for nombre in ("institucional:panel", "institucional:usuarios", "institucional:usuario_crear", "institucional:grupos"):
 				self.assertEqual(self.client.get(reverse(nombre)).status_code, 403, f"{grupo} {nombre}")
 
+	def test_cargar_demo_requiere_entorno_y_clave(self):
+		from django.core.management.base import CommandError
+
+		with self.settings(DEBUG=False), self.assertRaisesMessage(CommandError, "requiere DEBUG=True"):
+			call_command("cargar_datos_demo")
+		with self.settings(DEBUG=True), patch.dict("os.environ", {"SGR_DEMO_PASSWORD": ""}):
+			with self.assertRaisesMessage(CommandError, "al menos 16 caracteres"):
+				call_command("cargar_datos_demo")
+		self.assertFalse(get_user_model().objects.filter(username="admin.demo").exists())
+
 	def test_cargar_datos_demo_asigna_grupos(self):
-		call_command("cargar_datos_demo")
+		clave = token_urlsafe(24)
+		salida = StringIO()
+		with self.settings(DEBUG=True), patch.dict("os.environ", {"SGR_DEMO_PASSWORD": clave}):
+			call_command("cargar_datos_demo", stdout=salida)
+		self.assertNotIn(clave, salida.getvalue())
 		esperado = {
 			"admin.demo": GRUPO_ADMINISTRADOR,
 			"delegado.demo": GRUPO_SUPERVISOR,
@@ -332,6 +395,6 @@ class PerfilesYMantenedorUsuariosTest(TestCase):
 		for username, grupo in esperado.items():
 			cuenta = get_user_model().objects.get(username=username)
 			self.assertEqual(grupo_usuario(cuenta), grupo, username)
-			self.assertTrue(cuenta.check_password(CLAVE))
+			self.assertTrue(cuenta.check_password(clave))
 			self.assertFalse(cuenta.is_superuser)
 		self.assertEqual(Group.objects.count(), 3)

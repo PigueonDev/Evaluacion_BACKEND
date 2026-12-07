@@ -16,7 +16,6 @@ class Command(BaseCommand):
 		parser.add_argument("--fecha", help="Fecha (AAAA-MM-DD) dentro del trimestre a cargar. Por defecto, hoy.")
 		parser.add_argument("--actualizar-metas", action="store_true", help="Sobrescribe objetivo y ponderador de las metas de cargo ya creadas.")
 
-	@transaction.atomic
 	def handle(self, *args, **options):
 		try:
 			fecha = date.fromisoformat(options["fecha"]) if options.get("fecha") else timezone.localdate()
@@ -30,6 +29,7 @@ class Command(BaseCommand):
 		))
 
 
+@transaction.atomic
 def cargar_matriz(fecha=None, actualizar_metas=False):
 	fecha = fecha or timezone.localdate()
 	for nombre, sigla, tipo, descripcion in UNIDADES:
@@ -43,11 +43,13 @@ def cargar_matriz(fecha=None, actualizar_metas=False):
 	for nombre, sigla, perfil, descripcion in CARGOS:
 		cargos[nombre], _ = Cargo.objects.update_or_create(nombre=nombre, defaults={"sigla": sigla, "perfil": perfil, "descripcion": descripcion, "activo": True})
 	nombre_periodo, inicio, termino = trimestre_de(fecha)
-	periodo, _ = Periodo.objects.get_or_create(nombre=nombre_periodo, defaults={"fecha_inicio": inicio, "fecha_termino": termino, "estado": "abierto"})
+	periodo, _ = Periodo.objects.select_for_update().get_or_create(nombre=nombre_periodo, defaults={"fecha_inicio": inicio, "fecha_termino": termino, "estado": "abierto"})
 	nuevas = actualizadas = 0
 	for nombre_cargo, metas in METAS_POR_CARGO.items():
 		cargo = cargos[nombre_cargo]
 		cargo.funciones.add(items["OTG"], *(items[codigo] for codigo, _, _ in metas))
+		if periodo.estado != "abierto":
+			continue
 		for codigo, ponderador, objetivo in metas:
 			meta, creada = Meta.objects.get_or_create(
 				periodo=periodo, item=items[codigo], cargo=cargo, funcionario=None,
@@ -57,8 +59,7 @@ def cargar_matriz(fecha=None, actualizar_metas=False):
 				nuevas += 1
 			elif actualizar_metas and (meta.objetivo != objetivo or meta.ponderador != ponderador):
 				meta.objetivo, meta.ponderador = objetivo, ponderador
-				meta.version += 1
-				meta.save(update_fields=["objetivo", "ponderador", "version"])
+				meta.save(update_fields=["objetivo", "ponderador"])
 				actualizadas += 1
 	return {
 		"codigos_asignados": Actividad.asignar_codigos_pendientes(),

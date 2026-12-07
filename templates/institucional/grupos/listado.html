@@ -12,7 +12,7 @@
         <div class="col-md-2"><button class="btn btn-primary w-100" type="submit">Buscar</button></div>
         <div class="col-md-4 text-md-end"><a class="btn btn-success" href="{% url 'institucional:grupo_crear' %}">Crear grupo</a></div>
     </form>
-    <div class="panel-tabla"><div class="table-responsive"><table class="table tabla-municipal align-middle mb-0">
+    <div class="panel-tabla"><div class="table-responsive" tabindex="0" role="region" aria-label="Grupos y permisos"><table class="table tabla-municipal align-middle mb-0">
         <thead><tr><th>Grupo</th><th>Usuarios</th><th>Permisos</th><th class="text-end">Acciones</th></tr></thead>
         <tbody>
         {% for grupo in grupos %}
@@ -33,7 +33,7 @@
     <dl class="row small mb-3">
         {% for nombre, descripcion in perfiles %}<dt class="col-md-2">{{ nombre }}</dt><dd class="col-md-10">{{ descripcion }}</dd>{% endfor %}
     </dl>
-    <div class="panel-tabla"><div class="table-responsive"><table class="table tabla-municipal table-sm align-middle mb-0" aria-describedby="matriz-permisos">
+    <div class="panel-tabla"><div class="table-responsive" tabindex="0" role="region" aria-label="Grupos y permisos"><table class="table tabla-municipal table-sm align-middle mb-0" aria-describedby="matriz-permisos">
         <thead><tr><th scope="col">Recurso</th>{% for nombre, descripcion in perfiles %}<th scope="col">{{ nombre }}</th>{% endfor %}</tr></thead>
         <tbody>
         {% for fila in matriz %}

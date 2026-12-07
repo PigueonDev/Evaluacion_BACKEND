@@ -17,7 +17,7 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from institucional.forms import UsuarioForm
 from institucional.models import Cargo, Delegacion, Funcionario, UnidadMunicipal
-from laserena.permisos import GRUPOS_SGR, grupo_usuario
+from laserena.permisos import GRUPOS_SGR, acotar_territorio, grupo_usuario
 from oficina.models import Carta
 from organizaciones.models import OrganizacionComunitaria
 from servicios.models import TELEFONO_ACTIVIDAD, Actividad, Compromiso, ItemMedicion, Periodo, Servicio, TareaPreparatoria
@@ -250,6 +250,14 @@ class CartaUsuarioSerializer(CartaAdminSerializer):
 
     delegacion = serializers.PrimaryKeyRelatedField(read_only=True)
 
+    def get_fields(self):
+        campos = super().get_fields()
+        request = self.context.get("request")
+        if request is not None:
+            campo = campos["organizacion"]
+            campo.queryset = acotar_territorio(campo.queryset, request.user, "territorio_id")
+        return campos
+
     class Meta(CartaAdminSerializer.Meta):
         fields = [campo for campo in CartaAdminSerializer.Meta.fields if campo != "registrada_por"]
         extra_kwargs = {"contacto_remitente": {"write_only": True}}
@@ -317,13 +325,14 @@ class ActividadUsuarioSerializer(serializers.ModelSerializer):
     tareas = TareaSerializer(many=True, read_only=True)
     tareas_completas = serializers.BooleanField(read_only=True)
     revisada_por = serializers.CharField(source="revisada_por.get_full_name", read_only=True, default=None)
+    aprobada_en = serializers.DateTimeField(read_only=True, allow_null=True)
 
     class Meta:
         model = Actividad
         fields = [
             "id", "codigo_verificador", "codigo_evidencia", "funcionario", "funcionario_nombre", "delegacion", "periodo", "periodo_nombre",
             "item", "item_nombre", "servicio", "compromiso", "solicitante", "fecha", "descripcion", "accion", "derivado_a", "derivado_a_nombre",
-            "estado", "estado_texto", "tareas", "tareas_completas", "revisada_por", "revisada_en", "observacion_revision", "creada_en",
+            "estado", "estado_texto", "tareas", "tareas_completas", "revisada_por", "revisada_en", "observacion_revision", "creada_en", "aprobada_en", "motivo_ingreso_tardio",
         ]
         read_only_fields = fields
 
@@ -346,7 +355,7 @@ class ActividadEdicionSerializer(serializers.ModelSerializer):
     periodo = serializers.PrimaryKeyRelatedField(queryset=Periodo.objects.filter(estado="abierto"))
     item = serializers.PrimaryKeyRelatedField(queryset=ItemMedicion.objects.filter(activo=True).exclude(tipo_medicion="tasa_tubo"))
     servicio = serializers.PrimaryKeyRelatedField(queryset=Servicio.objects.filter(activo=True), required=False, allow_null=True)
-    compromiso = serializers.PrimaryKeyRelatedField(queryset=Compromiso.objects.filter(activo=True), required=False, allow_null=True, help_text="Ingreso al tubo de la misma delegación.")
+    compromiso = serializers.PrimaryKeyRelatedField(queryset=Compromiso.objects.abiertos(), required=False, allow_null=True, help_text="Ingreso al tubo abierto de la misma delegación.")
     derivado_a = serializers.PrimaryKeyRelatedField(queryset=UnidadMunicipal.objects.filter(activa=True), required=False, allow_null=True)
     fecha = serializers.DateField(help_text="Día hábil de la semana en curso; no se aceptan fechas futuras.")
 
@@ -362,6 +371,20 @@ class ActividadEdicionSerializer(serializers.ModelSerializer):
             "contacto": {"required": False, "help_text": "Dato sensible: solo lo ve el perfil Administrador."},
             "telefono": {"required": False, "help_text": "Dato sensible: 8 a 15 dígitos. Solo lo ve el perfil Administrador."},
         }
+
+    def get_fields(self):
+        campos = super().get_fields()
+        if self.instance is not None and self.instance.compromiso_id:
+            disponibles = campos["compromiso"].queryset
+            campos["compromiso"].queryset = disponibles | Compromiso.objects.filter(pk=self.instance.compromiso_id)
+        return campos
+
+    def to_internal_value(self, data):
+        campos_servidor = ("creada_en", "revisada_en", "aprobada_en")
+        errores = {campo: "Este sello lo asigna el servidor." for campo in campos_servidor if campo in data}
+        if errores:
+            raise serializers.ValidationError(errores)
+        return super().to_internal_value(data)
 
     def titular(self, attrs):
         return self.context.get("funcionario") or getattr(self.instance, "funcionario", None)
@@ -401,7 +424,7 @@ class ActividadEntradaSerializer(ActividadEdicionSerializer):
     tareas = TareaEntradaSerializer(many=True, help_text=f"Entre 1 y {MAXIMO_TAREAS} tareas en texto libre, por ejemplo «Gestión de sillas».")
 
     class Meta(ActividadEdicionSerializer.Meta):
-        fields = ActividadEdicionSerializer.Meta.fields + ["funcionario", "tareas"]
+        fields = ActividadEdicionSerializer.Meta.fields + ["funcionario", "tareas", "motivo_ingreso_tardio"]
 
     def titular(self, attrs):
         return self.context.get("funcionario") or attrs.get("funcionario")

@@ -11,7 +11,7 @@ from rest_framework.test import APIClient
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
-from institucional.models import Cargo, Delegacion, Funcionario
+from institucional.models import Cargo, Delegacion, Funcionario, Territorio
 from laserena.permisos import GRUPO_ADMINISTRADOR, GRUPO_ADMINISTRATIVO, GRUPO_SUPERVISOR, asignar_grupo
 from oficina.models import Carta
 from servicios.models import Actividad, Auditoria, ItemMedicion, Periodo, TareaPreparatoria
@@ -31,8 +31,8 @@ class BaseAPI(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
-        self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio="Centro", enfoque="-")
-        self.norte = Delegacion.objects.create(nombre="Norte", slug="norte", territorio="Norte", enfoque="-")
+        self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio=Territorio.desde_texto("Centro"), enfoque="-")
+        self.norte = Delegacion.objects.create(nombre="Norte", slug="norte", territorio=Territorio.desde_texto("Norte"), enfoque="-")
         self.cargo = Cargo.objects.create(nombre="Territorial", perfil="Administrativo")
         self.cargo_delegado = Cargo.objects.create(nombre="Delegado", perfil="Supervisor")
         self.admin = cuenta("admin", GRUPO_ADMINISTRADOR, "admin@laserena.cl")
@@ -385,6 +385,20 @@ class ActividadesAPITest(BaseAPI):
         self.assertIn("telefono", cuerpo["detalle"])
         self.assertFalse(Actividad.objects.exists())
         self.assertFalse(TareaPreparatoria.objects.exists())
+
+    def test_api_rechaza_sellos_de_cliente_y_fecha_alterada(self):
+        self.autenticar(self.administrativo)
+        cuerpo = self.assertError(self.client.post(
+            "/api/actividades/", self.datos(creada_en="2026-06-15T10:00:00Z"), format="json",
+        ), 400)
+        self.assertIn("creada_en", cuerpo["detalle"])
+        actividad = self.registrar()
+        url = f"/api/actividades/{actividad['id']}/"
+        nueva_fecha = (HOY_PRUEBAS - timedelta(days=1)).isoformat()
+        datos = {k: v for k, v in self.datos(fecha=nueva_fecha).items() if k != "tareas"}
+        cuerpo = self.assertError(self.client.put(url, datos, format="json"), 400)
+        self.assertIn("son inmutables", str(cuerpo["detalle"]))
+        self.assertEqual(Actividad.objects.get(pk=actividad["id"]).fecha, HOY_PRUEBAS)
 
     def test_la_tarea_es_texto_libre_sin_tipo(self):
         self.autenticar(self.administrativo)

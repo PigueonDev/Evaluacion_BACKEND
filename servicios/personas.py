@@ -20,11 +20,13 @@ def recordar_persona(delegacion, nombre, rut="", telefono=""):
 			rut_limpio = ""
 	telefono = (telefono or "").strip()
 	if rut_limpio:
-		vecino = Vecino.objects.filter(delegacion=delegacion, rut=rut_limpio).first()
+		vecino, _ = Vecino.objects.get_or_create(
+			delegacion=delegacion, rut=rut_limpio, defaults={"nombre": nombre, "telefono": telefono},
+		)
 	else:
 		vecino = Vecino.objects.filter(delegacion=delegacion, nombre__iexact=nombre).first()
 	if vecino is None:
-		return Vecino.objects.create(delegacion=delegacion, nombre=nombre, rut=rut_limpio, telefono=telefono)
+		return Vecino.objects.create(delegacion=delegacion, nombre=nombre, rut=None, telefono=telefono)
 	cambios = []
 	if telefono and vecino.telefono != telefono:
 		vecino.telefono = telefono
@@ -46,4 +48,4 @@ def buscar_personas(user, texto, ambito):
 	vecinos = ambito(Vecino.objects.filter(activo=True), user, "delegacion").filter(
 		Q(nombre__icontains=texto) | Q(rut__icontains=texto) | Q(rut__icontains=compacto) | Q(telefono__icontains=texto)
 	).order_by("nombre")[:8]
-	return [{"nombre": vecino.nombre, "rut": vecino.rut, "telefono": vecino.telefono} for vecino in vecinos]
+	return [{"nombre": vecino.nombre, "rut": vecino.rut or "", "telefono": vecino.telefono} for vecino in vecinos]

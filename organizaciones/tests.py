@@ -1,4 +1,5 @@
 import tempfile
+from io import StringIO
 from datetime import datetime
 from pathlib import Path
 
@@ -8,6 +9,8 @@ from django.test import TestCase
 from django.urls import reverse
 
 from laserena.permisos import GRUPO_ADMINISTRADOR, GRUPO_ADMINISTRATIVO, GRUPO_SUPERVISOR, asignar_grupo
+
+from institucional.models import Cargo, Delegacion, Funcionario, Territorio
 
 from .models import OrganizacionComunitaria, normalizar_territorio
 
@@ -23,7 +26,13 @@ class MantenedorOrganizacionesTest(TestCase):
 		self.admin = usuario("adm", GRUPO_ADMINISTRADOR)
 		self.supervisor = usuario("sup", GRUPO_SUPERVISOR)
 		self.administrativo = usuario("fun", GRUPO_ADMINISTRATIVO)
-		self.org = OrganizacionComunitaria.objects.create(nombre="JUNTA DE VECINOS LAS ROSAS", tipo="junta_vecinos", territorio="CENTRO")
+		territorio = Territorio.objects.get(codigo="CENTRO")
+		delegacion = Delegacion.objects.create(nombre="Delegación sintética", slug="org-pruebas", territorio=territorio)
+		cargo = Cargo.objects.create(nombre="Cargo sintético")
+		for cuenta in (self.supervisor, self.administrativo):
+			Funcionario.objects.create(usuario=cuenta, identificador=cuenta.username, nombre_completo="Cuenta sintética",
+			                          delegacion=delegacion, cargo=cargo)
+		self.org = OrganizacionComunitaria.objects.create(nombre="JUNTA DE VECINOS LAS ROSAS", tipo="junta_vecinos", territorio=territorio)
 
 	def _datos(self, **extra):
 		datos = {"nombre": "Club adulto mayor Esperanza", "tipo": "funcional", "territorio": "PAMPA", "domicilio": "Calle 1", "socios_activos": "25"}
@@ -91,9 +100,36 @@ class ImportarJjvvTest(TestCase):
 		self.assertEqual(OrganizacionComunitaria.objects.count(), 2)
 		faro = OrganizacionComunitaria.objects.get(nombre="JUNTA DE VECINOS EL FARO")
 		self.assertEqual(faro.tipo, "junta_vecinos")
-		self.assertEqual(faro.territorio, "AV DEL MAR")
+		self.assertEqual(faro.territorio.codigo, "AV DEL MAR")
 		self.assertEqual(faro.estado, "sin_verificar")
 		self.assertEqual(faro.fila_origen, 2)
 		club = OrganizacionComunitaria.objects.get(nombre="CLUB DEPORTIVO NORTE")
 		self.assertIsNone(club.socios_activos)
-		self.assertEqual(club.territorio, "SIN TERRITORIO")
+		self.assertEqual(club.territorio.codigo, "SIN TERRITORIO")
+
+	def test_importacion_preserva_verificacion_y_rechaza_datos_incoherentes(self):
+		from openpyxl import Workbook
+
+		libro = Workbook()
+		hoja = libro.active
+		hoja.append(["nombre"])
+		hoja.append(["Club sintético", "", "CENTRO", 10, datetime(2020, 2, 1), None, None, 12])
+		hoja.append(["Club fraccionario", "", "CENTRO", 2.5, None, None, None, 3.5])
+		hoja.append(["Club fechas", "", "CENTRO", None, datetime(2020, 2, 1), None, datetime(2020, 1, 1)])
+		with tempfile.TemporaryDirectory() as carpeta:
+			ruta = Path(carpeta) / "sintetico.xlsx"
+			libro.save(ruta)
+			salida = StringIO()
+			call_command("importar_jjvv", str(ruta), stdout=salida)
+			club = OrganizacionComunitaria.objects.get(nombre="Club sintético")
+			club.cambiar_estado("verificada", usuario("verificador-qa", GRUPO_ADMINISTRADOR))
+			hoja["D2"] = 20
+			hoja["H2"] = 99
+			libro.save(ruta)
+			call_command("importar_jjvv", str(ruta), stdout=salida)
+		club.refresh_from_db()
+		self.assertEqual((club.socios_activos, club.registro_directiva, club.estado), (10, 12, "verificada"))
+		fraccionario = OrganizacionComunitaria.objects.get(nombre="Club fraccionario")
+		self.assertEqual((fraccionario.socios_activos, fraccionario.registro_directiva), (None, None))
+		self.assertFalse(OrganizacionComunitaria.objects.filter(nombre="Club fechas").exists())
+		self.assertIn("1 organizaciones verificadas o inactivas preservadas", salida.getvalue())

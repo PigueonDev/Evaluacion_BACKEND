@@ -1,0 +1,78 @@
+Extractos de ejecución de la etapa 3 con bases descartables
+
+[release-sql]
+Found 206 test(s).
+Ran 206 tests in 160.610s
+OK (skipped=1)
+
+[release-maria]
+Found 206 test(s).
+Ran 206 tests in 209.822s
+OK
+
+[extra-sql]
+Found 3 test(s).
+test_recorridos (qa.etapa3_interfaz.PantallasTest.test_recorridos) ... ok
+test_calendario_actividad_gobernanza_territorio_y_swagger (qa.etapa2_interfaz.InterfazEtapaDosTest.test_calendario_actividad_gobernanza_territorio_y_swagger) ... ok
+Ran 3 tests in 52.603s
+OK
+{"motor": "sqlite", "personas": 20, "actividades": 600, "consultas": 221, "ms": [131.47, 178.91, 172.09, 138.11, 301.42, 392.56, 185.03], "mediana_ms": 178.91}
+
+[extra-maria]
+Found 3 test(s).
+test_recorridos (qa.etapa3_interfaz.PantallasTest.test_recorridos) ... ok
+test_calendario_actividad_gobernanza_territorio_y_swagger (qa.etapa2_interfaz.InterfazEtapaDosTest.test_calendario_actividad_gobernanza_territorio_y_swagger) ... ok
+Ran 3 tests in 32.980s
+OK
+{"motor": "mysql", "personas": 20, "actividades": 600, "consultas": 221, "ms": [175.78, 170.19, 169.18, 164.64, 164.9, 255.37, 188.87], "mediana_ms": 170.19}
+
+[final-ui]
+Ran 1 test in 53.983s
+OK
+Found 1 test(s).
+
+[vectores]
+Ran 3 tests in 0.003s
+OK
+Found 3 test(s).
+
+[mig-sql]
+Ran 1 test in 10.859s
+OK
+Found 1 test(s).
+
+[mig-maria]
+Ran 1 test in 11.997s
+OK
+Found 1 test(s).
+
+[races]
+Ran 1 test in 1.098s
+OK
+Found 1 test(s).
+Ran 1 test in 1.217s
+OK
+Found 1 test(s).
+Ran 1 test in 1.120s
+OK
+Found 1 test(s).
+Ran 1 test in 1.129s
+OK
+Found 1 test(s).
+Ran 1 test in 1.580s
+OK
+Found 1 test(s).
+
+[static]
+Swagger 0o644 media 0o640
+
+[restore: últimas líneas después de migrate --check]
+Matriz SGR cargada en «IV Trimestre 2026»: 10 cargos, 29 ítems, 31 unidades, 37 metas nuevas y 0 actualizadas; 0 actividades anteriores recibieron código verificador.
+VERSION()
+11.4.14-MariaDB-ubu2404
+COUNT(*)
+37
+COUNT(*)
+37
+COUNT(*)
+62

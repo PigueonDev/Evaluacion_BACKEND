@@ -4,9 +4,10 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from institucional.models import Funcionario
+from institucional.models import Delegacion, Funcionario
+from laserena.permisos import perfil_delegado, perfil_funcionario
 
-from .models import MOTIVO_RECHAZO_MAX, Actividad, Auditoria, Evidencia, TareaPreparatoria, Validacion
+from .models import MOTIVO_RECHAZO_MAX, Actividad, Auditoria, Compromiso, Evidencia, HistorialCompromiso, Periodo, TareaPreparatoria, Validacion
 from .reglas import validar_cupo_diario, validar_fecha_ingreso, validar_semana_editable
 
 
@@ -17,8 +18,23 @@ def _auditar(usuario, accion, actividad, anterior=None):
 		entidad="Actividad",
 		identificador=str(actividad.codigo_evidencia),
 		valor_anterior=anterior,
-		valor_nuevo={"estado": actividad.estado, "fecha": actividad.fecha.isoformat(), "tareas": actividad.tareas.count()},
+		valor_nuevo={
+			"estado": actividad.estado, "fecha": actividad.fecha.isoformat(), "periodo": actividad.periodo_id,
+			"creada_en": actividad.creada_en.isoformat(),
+			"revisada_en": actividad.revisada_en.isoformat() if actividad.revisada_en else None,
+			"aprobada_en": actividad.aprobada_en.isoformat() if actividad.aprobada_en else None,
+			"motivo_ingreso_tardio": actividad.motivo_ingreso_tardio,
+			"tareas": actividad.tareas.count(),
+		},
 	)
+
+
+def _bloquear_nuevo_compromiso(actividad):
+	if actividad.compromiso_id:
+		try:
+			actividad.compromiso = Compromiso.objects.select_for_update().get(pk=actividad.compromiso_id)
+		except Compromiso.DoesNotExist as error:
+			raise ValidationError({"compromiso": "El compromiso ya no está disponible."}) from error
 
 
 @transaction.atomic
@@ -29,12 +45,23 @@ def registrar_actividad(actividad, tareas, funcionario, usuario, hoy=None):
 	"""
 	# Bloquea la fila del funcionario para que dos ingresos simultáneos no superen el cupo diario.
 	funcionario = Funcionario.objects.select_for_update().get(pk=funcionario.pk)
-	validar_fecha_ingreso(actividad.fecha, hoy)
+	actividad.periodo = Periodo.objects.select_for_update().get(pk=actividad.periodo_id)
+	hoy = hoy or timezone.localdate()
+	validar_fecha_ingreso(actividad.fecha, hoy, actividad.periodo.fechas_no_computables)
+	actividad.motivo_ingreso_tardio = (actividad.motivo_ingreso_tardio or "").strip()
+	if actividad.fecha < hoy and not actividad.motivo_ingreso_tardio:
+		raise ValidationError({"motivo_ingreso_tardio": "Justifica el ingreso de un trabajo ya ejecutado en otro día de esta semana."})
+	if actividad.fecha == hoy:
+		actividad.motivo_ingreso_tardio = ""
 	validar_cupo_diario(funcionario, actividad.fecha)
 	if not tareas:
 		raise ValidationError("Agrega al menos una tarea preparatoria.")
 	actividad.funcionario = funcionario
 	actividad.estado = "pendiente"
+	actividad.revisada_por = None
+	actividad.revisada_en = None
+	actividad.observacion_revision = ""
+	_bloquear_nuevo_compromiso(actividad)
 	actividad.full_clean()
 	actividad.save()
 	for tarea in tareas:
@@ -48,16 +75,28 @@ def registrar_actividad(actividad, tareas, funcionario, usuario, hoy=None):
 
 @transaction.atomic
 def actualizar_actividad(actividad, usuario, hoy=None):
+	funcionario = Funcionario.objects.select_for_update().get(pk=actividad.funcionario_id)
 	anterior = Actividad.objects.select_for_update().get(pk=actividad.pk)
+	if anterior.funcionario_id != funcionario.pk:
+		raise ValidationError("No se puede cambiar el responsable de una actividad.")
+	actividad.funcionario = funcionario
+	anterior.periodo = Periodo.objects.select_for_update().get(pk=anterior.periodo_id)
 	validar_semana_editable(anterior, hoy)
 	if anterior.estado == "validada":
 		raise ValidationError("Un registro aprobado no se modifica.")
 	if anterior.estado not in ("pendiente", "antecedentes"):
 		raise ValidationError("Solo se modifica una actividad pendiente o con solicitud de más antecedentes.")
-	if anterior.estado == "antecedentes":
-		actividad.estado = "pendiente"
-	validar_fecha_ingreso(actividad.fecha, hoy)
-	validar_cupo_diario(actividad.funcionario, actividad.fecha, excluir_pk=actividad.pk)
+	if actividad.fecha != anterior.fecha or actividad.periodo_id != anterior.periodo_id:
+		raise ValidationError({"fecha": "La fecha de ejecución y el período son inmutables después del ingreso."})
+	actividad.periodo = anterior.periodo
+	actividad.creada_en = anterior.creada_en
+	actividad.motivo_ingreso_tardio = anterior.motivo_ingreso_tardio
+	actividad.estado = "pendiente"
+	actividad.revisada_por_id = anterior.revisada_por_id
+	actividad.revisada_en = anterior.revisada_en
+	actividad.observacion_revision = anterior.observacion_revision
+	if actividad.compromiso_id != anterior.compromiso_id:
+		_bloquear_nuevo_compromiso(actividad)
 	actividad.full_clean()
 	actividad.save()
 	_auditar(usuario, "editar_actividad", actividad, {"fecha": anterior.fecha.isoformat()})
@@ -65,8 +104,25 @@ def actualizar_actividad(actividad, usuario, hoy=None):
 
 
 @transaction.atomic
+def anular_actividad(actividad, usuario, hoy=None):
+	actividad = Actividad.objects.select_for_update().get(pk=actividad.pk)
+	actividad.periodo = Periodo.objects.select_for_update().get(pk=actividad.periodo_id)
+	validar_semana_editable(actividad, hoy)
+	if actividad.estado == "validada":
+		raise ValidationError("Una actividad aprobada no se anula.")
+	if actividad.estado == "anulada":
+		raise ValidationError("La actividad ya estaba anulada.")
+	anterior = actividad.estado
+	actividad.estado = "anulada"
+	actividad.save(update_fields=["estado"])
+	_auditar(usuario, "anular_actividad", actividad, {"estado": anterior})
+	return actividad
+
+
+@transaction.atomic
 def marcar_tarea(tarea, realizada, usuario, hoy=None):
 	actividad = Actividad.objects.select_for_update().get(pk=tarea.actividad_id)
+	actividad.periodo = Periodo.objects.select_for_update().get(pk=actividad.periodo_id)
 	validar_semana_editable(actividad, hoy)
 	if actividad.estado == "validada":
 		raise ValidationError("Un registro aprobado no se modifica.")
@@ -82,11 +138,15 @@ def marcar_tarea(tarea, realizada, usuario, hoy=None):
 def revisar_actividad(actividad, decision, usuario, observacion="", hoy=None):
 	"""El Supervisor aprueba o rechaza. Solo se aprueba con todas las tareas realizadas."""
 	actividad = Actividad.objects.select_for_update().get(pk=actividad.pk)
+	if actividad.funcionario_id == getattr(perfil_funcionario(usuario), "pk", None):
+		raise ValidationError("La actividad debe revisarla otra persona autorizada.")
+	actividad.periodo = Periodo.objects.select_for_update().get(pk=actividad.periodo_id)
 	validar_semana_editable(actividad, hoy)
 	if actividad.estado == "validada":
 		raise ValidationError("Un registro aprobado no se modifica.")
 	if actividad.estado not in ("pendiente", "antecedentes"):
 		raise ValidationError("La actividad ya fue revisada.")
+	estado_anterior = actividad.estado
 	if decision == "aprobar":
 		if not actividad.tareas_completas:
 			raise ValidationError("No se puede aprobar: hay tareas preparatorias sin realizar.")
@@ -103,9 +163,11 @@ def revisar_actividad(actividad, decision, usuario, observacion="", hoy=None):
 		raise ValidationError("Decisión no válida.")
 	actividad.revisada_por = usuario
 	actividad.revisada_en = timezone.now()
+	if actividad.revisada_en < actividad.creada_en:
+		raise ValidationError("No se puede guardar una revisión anterior al sello de ingreso.")
 	actividad.observacion_revision = observacion.strip()
 	actividad.save(update_fields=["estado", "revisada_por", "revisada_en", "observacion_revision"])
-	_auditar(usuario, f"{decision}_actividad", actividad, {"estado": "pendiente"})
+	_auditar(usuario, f"{decision}_actividad", actividad, {"estado": estado_anterior})
 	return actividad
 
 
@@ -115,6 +177,7 @@ def cargar_evidencia(actividad, texto, archivo, usuario):
 	texto = (texto or "").strip()
 	if not texto:
 		raise ValidationError("Escribe la tarea que esta captura acredita.")
+	actividad = Actividad.objects.select_for_update().get(pk=actividad.pk)
 	if actividad.estado == "anulada":
 		raise ValidationError("No se adjunta evidencia a una actividad anulada.")
 	if actividad.estado == "validada":
@@ -150,6 +213,8 @@ def cargar_evidencia(actividad, texto, archivo, usuario):
 def revisar_evidencia(evidencia, decision, usuario, motivo=""):
 	"""El delegado aprueba o rechaza la captura. El rechazo exige un motivo breve."""
 	evidencia = Evidencia.objects.select_for_update().get(pk=evidencia.pk)
+	if evidencia.autor_id == usuario.pk or evidencia.actividad.funcionario_id == getattr(perfil_funcionario(usuario), "pk", None):
+		raise ValidationError("La evidencia debe revisarla otra persona autorizada.")
 	if evidencia.estado == "aprobada":
 		raise ValidationError("Un registro aprobado no se modifica.")
 	if evidencia.estado not in ("pendiente", "antecedentes"):
@@ -199,3 +264,39 @@ def tareas_desde_formset(formset):
 			continue
 		tareas.append(TareaPreparatoria(tipo="otra", descripcion=form.cleaned_data.get("descripcion", "")))
 	return tareas
+
+@transaction.atomic
+def reasignar_compromiso(compromiso_id, responsable_id, usuario, motivo):
+	"""Un delegado transfiere un compromiso abierto dentro de su delegación."""
+	perfil = perfil_delegado(usuario)
+	if not perfil:
+		raise ValidationError("La reasignación corresponde al cargo Delegado.")
+	motivo = motivo.strip()
+	if not motivo or len(motivo) > 280:
+		raise ValidationError("Indica un motivo de hasta 280 caracteres.")
+	responsable = Funcionario.objects.select_for_update().filter(
+		pk=responsable_id, delegacion_id=perfil.delegacion_id, activo=True,
+	).first()
+	if responsable is None:
+		raise ValidationError("Selecciona un funcionario activo de esta delegación.")
+	compromiso = Compromiso.objects.select_for_update().filter(
+		pk=compromiso_id, delegacion_id=perfil.delegacion_id,
+	).first()
+	if compromiso is None or not compromiso.abierto:
+		raise ValidationError("El compromiso debe estar abierto y pertenecer a esta delegación.")
+	anterior = compromiso.responsable
+	if anterior.pk == responsable.pk:
+		raise ValidationError("Selecciona un responsable diferente.")
+	Delegacion.objects.select_for_update().get(pk=compromiso.delegacion_id)
+	compromiso.responsable = responsable
+	compromiso.validar_solicitud_abierta_unica()
+	compromiso.save(update_fields=["responsable"])
+	HistorialCompromiso.objects.create(
+		compromiso=compromiso, autor=usuario, estado_anterior=compromiso.estado, estado_nuevo=compromiso.estado,
+		observacion=f"Reasignación de {anterior.nombre_completo} a {responsable.nombre_completo}. Motivo: {motivo}",
+	)
+	Auditoria.objects.create(
+		usuario=usuario, accion="reasignar_compromiso", entidad="Compromiso", identificador=str(compromiso.pk),
+		valor_anterior={"responsable": anterior.pk}, valor_nuevo={"responsable": responsable.pk, "motivo": motivo},
+	)
+	return compromiso

@@ -9,7 +9,7 @@ from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from laserena.permisos import ACCIONES, GRUPO_ADMINISTRADOR, GRUPOS_SGR, accion_del_permiso, asignar_grupo, grupo_usuario, nombre_recurso, orden_alfabetico, permisos_del_sistema
+from laserena.permisos import ACCIONES, GRUPO_ADMINISTRADOR, GRUPOS_SGR, accion_del_permiso, asignar_grupo, es_ti, grupo_usuario, nombre_recurso, orden_alfabetico, permisos_del_sistema
 
 from .models import Cargo, Delegacion, Funcionario, UnidadMunicipal
 
@@ -26,7 +26,7 @@ class AccesoForm(AuthenticationForm):
 
     def confirm_login_allowed(self, user):
         super().confirm_login_allowed(user)
-        if grupo_usuario(user) is None:
+        if grupo_usuario(user) is None and not es_ti(user):
             raise ValidationError(self.error_messages["sin_perfil"], code="sin_perfil")
 
 

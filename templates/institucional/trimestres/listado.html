@@ -4,6 +4,10 @@
 {% url 'institucional:panel' as url_panel %}
 {% include "includes/cabecera.html" with antetitulo="Metas" titulo="Trimestres" bajada="Abre o cierra el trimestre y fija la cantidad y el ponderador de cada funcionario." seccion="Panel" seccion_url=url_panel %}
 <section class="container py-5">
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <a class="btn btn-outline-primary" href="{% url 'institucional:importar_metas' %}">Importar metas personales</a>
+        <a class="btn btn-outline-primary" href="{% url 'servicios:informe_cierre' %}">Informes de cierre trimestral</a>
+    </div>
     <div class="d-flex justify-content-end mb-3"><a class="btn btn-success" href="{% url 'institucional:trimestre_crear' %}">Nuevo trimestre</a></div>
     <div class="panel-tabla"><div class="table-responsive"><table class="table tabla-municipal align-middle mb-0">
         <thead><tr><th>Trimestre</th><th>Desde</th><th>Hasta</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead>
@@ -16,6 +20,7 @@
             <td>{% if periodo.estado == "abierto" %}<span class="badge text-bg-success">Abierto</span>{% else %}<span class="badge text-bg-secondary">Cerrado</span>{% endif %}</td>
             <td class="text-end text-nowrap">
                 <a class="btn btn-outline-primary btn-sm" href="{% url 'institucional:trimestre_metas' periodo.pk %}">Metas por funcionario</a>
+                <a class="btn btn-outline-primary btn-sm" href="{% url 'institucional:calendario_periodo' periodo.pk %}">Calendario laboral</a>
                 <form class="d-inline" method="post" action="{% url 'institucional:trimestre_estado' periodo.pk %}">
                     {% csrf_token %}
                     {% if periodo.estado == "abierto" %}

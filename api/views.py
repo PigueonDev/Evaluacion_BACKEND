@@ -29,8 +29,7 @@ from laserena.permisos import (
 from oficina.models import Carta
 from oficina.views import _cartas_visibles
 from servicios.models import Actividad, TareaPreparatoria
-from servicios.reglas import semana_abierta
-from servicios.transacciones import marcar_tarea, revisar_actividad
+from servicios.transacciones import anular_actividad, marcar_tarea, revisar_actividad
 from servicios.views import _actividades_ambito
 
 from .errores import cuerpo_error
@@ -129,7 +128,7 @@ class _ConLimiteDeIntentos:
     summary="Obtener el token de acceso y el de renovación",
     description="Entrega un **token de acceso** (`access`, 15 min) y un **token de renovación** (`refresh`, 8 h) a una cuenta activa del SGR. Los nombres `username`, `password`, `access` y `refresh` son los del estándar JWT de SimpleJWT. Copia el valor de `access` en el botón **Authorize** (Autorizar) de Swagger.",
     examples=[
-        OpenApiExample("Credenciales", value={"username": "admin.demo", "password": "Serena-demo-2026"}, request_only=True),
+        OpenApiExample("Credenciales", value={"username": "admin.demo", "password": "CLAVE_DEL_ENTORNO_DE_PRUEBA"}, request_only=True),
         OpenApiExample("Tokens emitidos", value=EJEMPLO_TOKEN, response_only=True, status_codes=["200"]),
     ],
     responses={200: TokenRespuestaSerializer, 400: ERROR_400, 401: OpenApiResponse(ErrorSerializer, description="Usuario o contraseña incorrectos, o cuenta sin perfil SGR.", examples=[
@@ -190,11 +189,11 @@ EJEMPLO_USUARIO = {
 
 
 def _usuarios_visibles(user):
-    usuarios = User.objects.select_related("perfil_sgr__delegacion", "perfil_sgr__cargo").prefetch_related("groups").order_by("username")
+    usuarios = User.objects.filter(is_staff=False, is_superuser=False).select_related("perfil_sgr__delegacion", "perfil_sgr__cargo").prefetch_related("groups").order_by("username")
     if es_administrador(user):
         return usuarios
     perfil = perfil_de_ambito(user)
-    if perfil is None:
+    if perfil is None or not perfil.activo:
         return usuarios.none()
     return usuarios.filter(is_active=True, perfil_sgr__activo=True, perfil_sgr__delegacion=perfil.delegacion)
 
@@ -205,7 +204,7 @@ def _serializer_usuario(request):
 
 @extend_schema(
     methods=["GET"], tags=["Usuarios"], summary="Listar usuarios",
-    description="Administrador: todas las cuentas con correo, último acceso y ficha completa. "
+    description="Administrador: cuentas municipales con correo, último acceso y ficha completa. "
                 "Supervisor y Administrativo: solo nombre, perfil, cargo y delegación del personal activo de su delegación.",
     parameters=[OpenApiParameter("q", OpenApiTypes.STR, description="Busca por usuario o nombre."), *PARAMETROS_PAGINA],
     responses={200: _segun_perfil("UsuarioSegunPerfil", UsuarioAdminSerializer, UsuarioPublicoSerializer, muchos=True), **ERRORES_LECTURA},
@@ -451,8 +450,8 @@ PARAMETROS_ACTIVIDADES = [
 @extend_schema(
     methods=["POST"], tags=["Actividades"], summary="Registrar actividad (transacción)",
     description="Guarda la actividad, sus tareas preparatorias y la auditoría en una sola transacción atómica, que bloquea la ficha del funcionario para que dos registros simultáneos no superen el cupo diario. "
-                "Reglas: día hábil de la semana en curso, sin fechas futuras, máximo 7 actividades por día, período abierto, ítem del cargo. "
-                "Si una regla falla no se guarda nada. Lo registra el Administrativo (para sí mismo) o el Administrador (indicando `funcionario`).",
+                "Reglas: día computable de la semana en curso, sin fechas futuras, máximo 7 actividades por día, período abierto, ítem del cargo. El ingreso posterior a la ejecución exige una justificación. "
+                "Si una regla falla no se guarda nada. Lo registra el Administrativo o PYG para sí mismo. El Administrador puede indicar `funcionario`.",
     request=ActividadEntradaSerializer,
     examples=[OpenApiExample("Actividad con tareas", value=EJEMPLO_ACTIVIDAD, request_only=True)],
     responses={201: _segun_perfil("ActividadSegunPerfil", ActividadAdminSerializer, ActividadUsuarioSerializer), **ERRORES_ESCRITURA},
@@ -467,8 +466,6 @@ def actividades_lista(request):
     contexto = {"request": request}
     if not es_administrador(request.user):
         perfil = perfil_funcionario(request.user)
-        if perfil is None:
-            return Response(cuerpo_error(400, "Tu cuenta no tiene ficha de funcionario: no puede registrar actividades."), status=status.HTTP_400_BAD_REQUEST)
         contexto["funcionario"] = perfil
     serializer = ActividadEntradaSerializer(data=request.data, context=contexto)
     serializer.is_valid(raise_exception=True)
@@ -506,14 +503,7 @@ def actividad_detalle(request, pk):
         serializer.save()
         return Response(salida(Actividad.objects.get(pk=pk)).data)
 
-    if not semana_abierta(actividad.fecha):
-        return Response(cuerpo_error(400, "La semana laboral de esta actividad ya cerró: queda bloqueada."), status=status.HTTP_400_BAD_REQUEST)
-    if actividad.estado == "validada":
-        return Response(cuerpo_error(400, "Una actividad aprobada no se anula."), status=status.HTTP_400_BAD_REQUEST)
-    if actividad.estado == "anulada":
-        return Response(cuerpo_error(400, "La actividad ya estaba anulada."), status=status.HTTP_400_BAD_REQUEST)
-    actividad.estado = "anulada"
-    actividad.save(update_fields=["estado"])
+    actividad = anular_actividad(actividad, request.user)
     return Response(salida(actividad).data)
 
 
@@ -538,7 +528,7 @@ def tarea_marcar(request, pk, tarea_pk):
 
 @extend_schema(
     tags=["Actividades"], summary="Aprobar o rechazar una actividad (Supervisor)",
-    description="Solo se aprueba con todas las tareas realizadas. Para rechazar hay que indicar la observación. Una vez aprobada suma al cumplimiento de la matriz.",
+    description="Solo se aprueba con todas las tareas realizadas. Para rechazar hay que indicar la observación. Una vez aprobada entra en el cálculo si cumple los criterios del ítem, del solicitante y de la meta aplicable. Aprobar una fotografía es una operación independiente.",
     request=RevisionSerializer,
     examples=[OpenApiExample("Aprobar", value={"decision": "aprobar", "observacion": ""}, request_only=True),
               OpenApiExample("Rechazar", value={"decision": "rechazar", "observacion": "Falta la evidencia del taller."}, request_only=True)],

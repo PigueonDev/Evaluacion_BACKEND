@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from institucional.models import Cargo, Delegacion, Funcionario, UnidadMunicipal
+from institucional.models import Cargo, Delegacion, Funcionario, UnidadMunicipal, Territorio
 from laserena.permisos import GRUPO_ADMINISTRADOR, GRUPO_ADMINISTRATIVO, GRUPO_SUPERVISOR, asignar_grupo
 from servicios.management.commands.cargar_matriz import cargar_matriz
 from servicios.models import Meta, Periodo
@@ -29,8 +29,8 @@ class MatrizOficinaBase(TestCase):
 		self.addCleanup(patcher.stop)
 		cargar_matriz(HOY)
 		self.periodo = Periodo.objects.get()
-		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio="-", enfoque="-")
-		self.norte = Delegacion.objects.create(nombre="Norte", slug="norte", territorio="-", enfoque="-")
+		self.centro = Delegacion.objects.create(nombre="Centro", slug="centro", territorio=Territorio.desde_texto("-"), enfoque="-")
+		self.norte = Delegacion.objects.create(nombre="Norte", slug="norte", territorio=Territorio.desde_texto("-"), enfoque="-")
 		self.admin = cuenta("adm", GRUPO_ADMINISTRADOR)
 		self.supervisor = cuenta("sup", GRUPO_SUPERVISOR)
 		self.administrativo = cuenta("fun", GRUPO_ADMINISTRATIVO)

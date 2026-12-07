@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block titulo %}Importar metas personales · SGR{% endblock %}
+{% block contenido %}
+{% include "includes/cabecera.html" with antetitulo="Coordinación" titulo="Importar metas personales" %}
+<section class="container py-5">
+    <p>Usa las columnas <code>funcionario,item,objetivo,ponderador</code>, separadas por comas. Usa los códigos exactos y punto decimal. Máximo 100 filas y 16 KiB por archivo.</p>
+    <form method="post" enctype="multipart/form-data" class="row g-3 align-items-end mb-4">
+        {% csrf_token %}
+        {% for campo in form %}
+        <div class="col-md-4"><label class="form-label fw-semibold" for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}{% for error in campo.errors %}<p class="text-danger small">{{ error }}</p>{% endfor %}</div>
+        {% endfor %}
+        <div class="col-auto"><button type="submit" class="btn btn-primary">Validar y ver vista previa</button></div>
+    </form>
+    {% if filas %}
+    <div class="panel-tabla mb-3">
+        <div class="panel-tabla-encabezado"><h2 class="h5 mb-0">Vista previa · {{ periodo.nombre }}</h2></div>
+        <div class="table-responsive" tabindex="0" role="region" aria-label="Resultados de validación del CSV">
+            <table class="table tabla-municipal mb-0">
+                <thead><tr><th scope="col">Línea</th><th scope="col">Funcionario</th><th scope="col">Ítem</th><th scope="col">Objetivo</th><th scope="col">Peso (%)</th><th scope="col">Validación</th></tr></thead>
+                <tbody>{% for fila in filas %}<tr><td>{{ fila.linea }}</td><td>{{ fila.funcionario }}</td><td>{{ fila.item }}</td><td>{{ fila.objetivo }}</td><td>{{ fila.peso }}</td>
+                    <td>{% if fila.errores %}<ul class="mb-0 text-danger">{% for error in fila.errores %}<li>{{ error }}</li>{% endfor %}</ul>{% else %}Válida{% endif %}</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+    </div>
+    {% if lote %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="lote" value="{{ lote }}"><button class="btn btn-success" type="submit" name="accion" value="confirmar">Confirmar {{ filas|length }} metas</button></form>
+    {% else %}<p role="status">Corrige el archivo y vuelve a validarlo. El lote no se guardó.</p>{% endif %}
+    {% endif %}
+</section>
+{% endblock %}

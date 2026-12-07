@@ -1,16 +1,19 @@
 """Pantallas de alta, edición y baja de los catálogos del alcance mínimo."""
 
 from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import ProtectedError, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from laserena.filtros import texto_busqueda
 from laserena.permisos import solo_administrador
-from servicios.models import ItemMedicion, Meta, Periodo, SubtipoAtencion, TipoAtencion
+from servicios.models import Auditoria, DiaNoComputable, ItemMedicion, Meta, Periodo, SubtipoAtencion, TipoAtencion
 
 from .formularios import (
 	DelegacionForm,
+	DiaNoComputableForm,
 	HitoForm,
 	MetaFuncionarioForm,
 	PeriodoForm,
@@ -62,9 +65,9 @@ def _baja(request, objeto, nombre, url_listado, pagina, seccion):
 @solo_administrador
 def delegaciones(request):
 	busqueda = texto_busqueda(request)
-	queryset = Delegacion.objects.all()
+	queryset = Delegacion.objects.select_related("territorio")
 	if busqueda:
-		queryset = queryset.filter(Q(nombre__icontains=busqueda) | Q(territorio__icontains=busqueda))
+		queryset = queryset.filter(Q(nombre__icontains=busqueda) | Q(territorio__nombre__icontains=busqueda))
 	return render(request, "institucional/delegaciones/listado.html", {"delegaciones": queryset, "busqueda": busqueda, "pagina_activa": "delegaciones"})
 
 
@@ -117,12 +120,9 @@ def territorio_crear(request):
 @solo_administrador
 def territorio_editar(request, pk):
 	territorio = get_object_or_404(Territorio, pk=pk)
-	anterior = territorio.nombre
 	form = TerritorioForm(request.POST or None, instance=territorio)
 	if request.method == "POST" and form.is_valid():
 		territorio = form.save()
-		if anterior != territorio.nombre:
-			Delegacion.objects.filter(territorio=anterior).update(territorio=territorio.nombre)
 		messages.success(request, f"Territorio {territorio.nombre} actualizado.")
 		return redirect("institucional:territorios")
 	return _formulario(request, form, f"Editar {territorio.nombre}", "Territorios", "institucional:territorios", "territorios")
@@ -243,9 +243,18 @@ def trimestre_metas(request, pk):
 	periodo = get_object_or_404(Periodo, pk=pk)
 	form = MetaFuncionarioForm(request.POST or None, periodo=periodo)
 	if request.method == "POST" and form.is_valid():
-		meta = form.save()
-		messages.success(request, f"Meta de {meta.funcionario.nombre_completo} en {meta.item.nombre}: {meta.objetivo} con ponderador {meta.ponderador} %.")
-		return redirect("institucional:trimestre_metas", pk=periodo.pk)
+		try:
+			with transaction.atomic():
+				meta = form.save()
+				Auditoria.objects.create(
+					usuario=request.user, accion="fijar_meta_personal", entidad="Meta", identificador=str(meta.pk),
+					valor_nuevo={"version": meta.version, "objetivo": str(meta.objetivo), "ponderador": str(meta.ponderador)},
+				)
+		except ValidationError as error:
+			form.add_error(None, error)
+		else:
+			messages.success(request, f"Meta de {meta.funcionario.nombre_completo} en {meta.item.nombre}: {meta.objetivo} con ponderador {meta.ponderador} %.")
+			return redirect("institucional:trimestre_metas", pk=periodo.pk)
 	personales = Meta.objects.filter(periodo=periodo, funcionario__isnull=False).select_related("funcionario", "funcionario__cargo", "item")
 	return render(request, "institucional/trimestres/metas.html", {
 		"periodo": periodo,
@@ -335,3 +344,36 @@ def cargo_crear(request):
 def cargo_eliminar(request, pk):
 	cargo = get_object_or_404(Cargo, pk=pk)
 	return _baja(request, cargo, cargo.nombre, "institucional:cargos", "cargos", "Cargos")
+
+
+@solo_administrador
+@transaction.atomic
+def calendario_periodo(request, pk):
+	periodos = Periodo.objects.select_for_update() if request.method == "POST" else Periodo.objects.all()
+	periodo = get_object_or_404(periodos, pk=pk)
+	editable = periodo.calendario_editable
+	form = DiaNoComputableForm(request.POST or None, instance=DiaNoComputable(periodo=periodo))
+	if request.method == "POST":
+		if not editable:
+			messages.warning(request, "El calendario ya está en uso o el período está cerrado.")
+		elif "quitar" in request.POST:
+			dia = get_object_or_404(periodo.dias_no_computables, pk=request.POST["quitar"])
+			Auditoria.objects.create(
+				usuario=request.user, accion="quitar_dia_no_computable", entidad="Periodo",
+				identificador=str(periodo.pk), valor_anterior={"fecha": dia.fecha.isoformat(), "tipo": dia.tipo, "motivo": dia.motivo},
+			)
+			dia.delete()
+			return redirect("institucional:calendario_periodo", pk=pk)
+		elif form.is_valid():
+			if periodo.dias_no_computables.filter(fecha=form.cleaned_data["fecha"]).exists():
+				form.add_error("fecha", "Ya existe una exclusión para ese día.")
+			else:
+				dia = form.save()
+				Auditoria.objects.create(
+					usuario=request.user, accion="agregar_dia_no_computable", entidad="Periodo",
+					identificador=str(periodo.pk), valor_nuevo={"fecha": dia.fecha.isoformat(), "tipo": dia.tipo, "motivo": dia.motivo},
+				)
+				return redirect("institucional:calendario_periodo", pk=pk)
+	return render(request, "institucional/trimestres/calendario.html", {
+		"periodo": periodo, "form": form, "editable": editable, "pagina_activa": "trimestres",
+	})

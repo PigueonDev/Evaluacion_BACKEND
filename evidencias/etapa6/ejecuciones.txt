@@ -1,0 +1,39 @@
+Verificación final con datos sintéticos.
+Python 3.12.14 / Django 5.2.20 / Chromium 156.0.8078.79 / MariaDB 11.4.14.
+
+suite / sqlite
+Ran 220 tests in 169.893s
+OK (skipped=1)
+System check identified no issues (0 silenced).
+
+suite / mysql
+Ran 220 tests in 185.974s
+OK
+System check identified no issues (0 silenced).
+
+chromium / sqlite
+Ran 5 tests in 133.038s
+OK
+System check identified no issues (0 silenced).
+
+chromium / mysql
+Ran 5 tests in 141.595s
+OK
+System check identified no issues (0 silenced).
+
+mig / sqlite
+Ran 1 test in 18.367s
+OK
+System check identified no issues (0 silenced).
+
+mig / mysql
+Ran 1 test in 21.255s
+OK
+System check identified no issues (0 silenced).
+
+Subcasos de etapa 3 / sqlite: 22 aprobados.
+
+Subcasos de etapa 3 / mysql: 22 aprobados.
+
+Renderización Mermaid, cuatro diagramas: ['flowchart-v2', 'er', 'flowchart-v2', 'flowchart-v2']
+Sintaxis Bash de la guía EC2: 19 bloques aprobados.

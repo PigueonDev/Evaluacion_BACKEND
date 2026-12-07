@@ -1,14 +1,16 @@
 import json
+import os
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
 from django.utils import timezone
 
-from institucional.models import Autoridad, Cargo, Delegacion, Funcionario, Municipio, UnidadMunicipal
+from institucional.models import Autoridad, Cargo, Delegacion, Funcionario, Municipio, Territorio, UnidadMunicipal
 from laserena.rut import normalizar_rut
 from laserena.permisos import GRUPO_ADMINISTRADOR, GRUPO_ADMINISTRATIVO, GRUPO_SUPERVISOR, asegurar_grupos, asignar_grupo
 from oficina.models import Ausencia, BeneficioNino, Carta, Reconocimiento
@@ -18,7 +20,6 @@ from servicios.models import Actividad, Caso, Compromiso, Gestion, ItemMedicion,
 
 from .cargar_matriz import cargar_matriz
 
-CLAVE_DEMO = "Serena-demo-2026"
 PERIODO_DEMO_ANTERIOR = "Período demostración 2026"
 CARGOS_DEMO_ANTERIORES = ("Gestor territorial", "Delegado territorial", "Consulta operativa", "Administración municipal")
 ACCION_DEMO = "Registro de demostración de la matriz SGR"
@@ -42,6 +43,11 @@ class Command(BaseCommand):
     help = "Carga datos ficticios iniciales para demostrar el SGR."
 
     def handle(self, *args, **options):
+        if not settings.DEBUG:
+            raise CommandError("La carga de demostración requiere DEBUG=True en un entorno aislado.")
+        clave = os.getenv("SGR_DEMO_PASSWORD", "")
+        if len(clave) < 16:
+            raise CommandError("Define una clave de demostración de al menos 16 caracteres en SGR_DEMO_PASSWORD.")
         asegurar_grupos()
         base_dir = Path(__file__).resolve().parents[3]
         institucion_path = base_dir / "institucional" / "data" / "institucion.json"
@@ -88,11 +94,11 @@ class Command(BaseCommand):
                 slug=slug,
                 defaults={
                     "nombre": nombre,
-                    "territorio": territorio,
+                    "territorio": Territorio.desde_texto(territorio),
                     "enfoque": enfoque,
                     "direccion": "Dirección ficticia para demostración",
                     "telefono": "+56 51 200 0000",
-                    "correo": f"{slug.replace('-', '')}@demo.laserena.cl",
+                    "correo": f"{slug.replace('-', '')}@example.invalid",
                     "responsable": "Responsable de demostración",
                 },
             )
@@ -118,7 +124,7 @@ class Command(BaseCommand):
         hoy = timezone.localdate()
         equipo = {}
         for username, nombre, grupo, identificador, nombre_completo, cargo, codigo_area, _ in CUENTAS_DEMO:
-            usuario = _usuario_demo(username, nombre, "Demostración", grupo)
+            usuario = _usuario_demo(username, nombre, "Demostración", grupo, clave)
             funcionario, _ = Funcionario.objects.update_or_create(
                 identificador=identificador,
                 defaults={
@@ -160,6 +166,7 @@ class Command(BaseCommand):
             identificacion="CASO-DEMO-001",
             defaults={
                 "nombre": "Persona usuaria de demostración",
+                "titular": equipo["social.demo"],
                 "solicitante": "Dirigente vecinal de demostración",
                 "delegacion": delegacion,
                 "tipo_atencion": "informes_sociales",
@@ -196,15 +203,15 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(
             f"Datos demo SGR cargados en {periodo.nombre}. Cuentas: "
             + ", ".join(f"{c[0]} ({c[5]})" for c in CUENTAS_DEMO)
-            + f". Clave: {CLAVE_DEMO}."
+            + "."
         ))
 
 
-def _dias_habiles(desde, hasta):
+def _dias_habiles(periodo, desde, hasta):
     dias = []
     dia = desde
     while dia <= hasta:
-        if dia.weekday() < 5:
+        if dia.weekday() < 5 and dia not in periodo.fechas_no_computables:
             dias.append(dia)
         dia += timedelta(days=1)
     return dias
@@ -212,7 +219,9 @@ def _dias_habiles(desde, hasta):
 
 def _actividades_matriz(funcionario, periodo, hoy, factor, revisor):
     """Actividades aprobadas en proporción al avance esperado: factor 1 deja al colaborador justo al día."""
-    dias = _dias_habiles(periodo.fecha_inicio, min(hoy, periodo.fecha_termino)) or [periodo.fecha_inicio]
+    dias = _dias_habiles(periodo, periodo.fecha_inicio, min(hoy, periodo.fecha_termino))
+    if not dias:
+        return
     avance = Decimal(str(periodo.avance_esperado(hoy))) / 100
     indice = Actividad.objects.filter(funcionario=funcionario, periodo=periodo).count()
     for meta in metas_vigentes(funcionario, periodo):
@@ -247,7 +256,7 @@ def _tubo_demo(funcionario, periodo, hoy, factor):
         estado = "realizado" if numero < realizados else ("proceso" if numero == realizados else "pendiente")
         Compromiso.objects.create(
             delegacion=funcionario.delegacion, responsable=funcionario, origen=ORIGEN_TUBO_DEMO,
-            solicitante=f"Junta de vecinos demostración {numero + 1}", territorio=funcionario.delegacion.nombre,
+            solicitante=f"Junta de vecinos demostración {numero + 1}", territorio_catalogo=funcionario.delegacion.territorio,
             descripcion=f"Requerimiento de demostración {numero + 1}: limpieza, poda o luminaria del sector.",
             fecha_solicitud=solicitud, fecha_comprometida=min(periodo.fecha_termino, solicitud + timedelta(days=14)),
             ambito="externo" if numero % 2 == 0 else "interno",
@@ -268,17 +277,17 @@ def _reconocimientos_demo(equipo, periodo, hoy, usuario):
         )
 
 
-def _usuario_demo(username, nombre, apellido, grupo):
+def _usuario_demo(username, nombre, apellido, grupo, clave):
     usuario, _ = get_user_model().objects.get_or_create(
         username=username,
-        defaults={"email": f"{username}@ejemplo.cl", "first_name": nombre, "last_name": apellido},
+        defaults={"email": f"{username}@example.invalid", "first_name": nombre, "last_name": apellido},
     )
     usuario.first_name = nombre
     usuario.last_name = apellido
-    usuario.email = usuario.email or f"{username}@ejemplo.cl"
+    usuario.email = usuario.email or f"{username}@example.invalid"
     usuario.is_staff = False
     usuario.is_superuser = False
-    usuario.set_password(CLAVE_DEMO)
+    usuario.set_password(clave)
     usuario.save()
     asignar_grupo(usuario, grupo)
     return usuario

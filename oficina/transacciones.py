@@ -13,18 +13,17 @@ from django.db.models import Q
 from django.utils import timezone
 
 from institucional.models import Funcionario
-from servicios.models import Auditoria, Meta
+from servicios.models import Auditoria, Meta, Periodo
 
 from .models import AjusteMeta, Ausencia
 
 CENTESIMA = Decimal("0.01")
 
 
-def _dias_ausente(funcionario, periodo, excluir_pk=None):
+def _dias_ausente(funcionario, periodo):
 	ausencias = Ausencia.objects.filter(funcionario=funcionario, periodo=periodo, estado="vigente")
-	if excluir_pk:
-		ausencias = ausencias.exclude(pk=excluir_pk)
-	return sum(ausencia.dias for ausencia in ausencias)
+	rangos = ausencias.order_by().values_list("fecha_inicio", "fecha_termino")
+	return sum(periodo.contar_dias_laborales(desde, hasta) for desde, hasta in rangos)
 
 
 def _metas_del_funcionario(funcionario, periodo):
@@ -39,7 +38,11 @@ def _metas_del_funcionario(funcionario, periodo):
 	for meta_cargo in Meta.objects.filter(
 		periodo=periodo, cargo=funcionario.cargo, funcionario__isnull=True, item__tipo_medicion__in=ajustables,
 	).exclude(item_id__in=items_personales):
-		creadas.append(Meta.objects.create(periodo=periodo, item=meta_cargo.item, funcionario=funcionario, objetivo=meta_cargo.objetivo, ponderador=meta_cargo.ponderador))
+		creadas.append(Meta.objects.create(
+			periodo=periodo, item=meta_cargo.item, funcionario=funcionario,
+			objetivo=meta_cargo.objetivo, objetivo_base_ausencia=meta_cargo.objetivo,
+			ponderador=meta_cargo.ponderador,
+		))
 	return [(meta, False) for meta in personales] + [(meta, True) for meta in creadas]
 
 
@@ -63,13 +66,18 @@ def _aplicar_factor(ausencia, metas, disponibles_antes, disponibles_despues, hoy
 	for meta, creada in metas:
 		semaforo_anterior = meta.semaforo(hoy)
 		anterior = meta.objetivo
-		nuevo = (Decimal(anterior) * disponibles_despues / disponibles_antes).quantize(CENTESIMA, rounding=ROUND_HALF_UP)
+		if meta.objetivo_base_ausencia is None:
+			base = Decimal(anterior) * ausencia.periodo.dias_totales / disponibles_antes
+			meta.objetivo_base_ausencia = base.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
+		nuevo = (meta.objetivo_base_ausencia * disponibles_despues / ausencia.periodo.dias_totales).quantize(
+			CENTESIMA, rounding=ROUND_HALF_UP,
+		)
 		if nuevo <= 0:
 			raise ValidationError(f"La meta «{meta.item}» quedaría en cero.")
 		meta.objetivo = nuevo
 		meta.version += 1
 		meta.full_clean()
-		meta.save(update_fields=["objetivo", "version"])
+		meta.save(update_fields=["objetivo", "objetivo_base_ausencia", "version"])
 		ajustes.append(AjusteMeta(
 			ausencia=ausencia, meta=meta, meta_creada=creada,
 			objetivo_anterior=anterior, objetivo_nuevo=nuevo,
@@ -88,8 +96,11 @@ def registrar_ausencia(ausencia, usuario, hoy=None):
 	# Bloquea al funcionario: dos ausencias simultáneas no pueden calcular el ajuste sobre la misma base.
 	funcionario = Funcionario.objects.select_for_update().get(pk=ausencia.funcionario_id)
 	ausencia.funcionario = funcionario
+	ausencia.periodo = Periodo.objects.select_for_update().get(pk=ausencia.periodo_id)
 	_validar(ausencia)
 	periodo = ausencia.periodo
+	if not ausencia.dias:
+		raise ValidationError("La ausencia debe incluir al menos un día laboral.")
 	metas = _metas_del_funcionario(funcionario, periodo)
 	if not metas:
 		raise ValidationError("El funcionario no tiene metas en este período; no hay nada que ajustar.")
@@ -115,16 +126,25 @@ def registrar_ausencia(ausencia, usuario, hoy=None):
 def anular_ausencia(ausencia, usuario, hoy=None):
 	"""Deja la ausencia sin efecto y devuelve las metas a la proporción sin esos días."""
 	hoy = hoy or timezone.localdate()
-	ausencia = Ausencia.objects.select_for_update().select_related("periodo", "funcionario").get(pk=ausencia.pk)
+	funcionario_id = Ausencia.objects.values_list("funcionario_id", flat=True).get(pk=ausencia.pk)
+	Funcionario.objects.select_for_update().get(pk=funcionario_id)
+	ausencia = Ausencia.objects.select_for_update().get(pk=ausencia.pk)
 	if ausencia.estado != "vigente":
 		raise ValidationError("La ausencia ya estaba anulada.")
+	ausencia.periodo = Periodo.objects.select_for_update().get(pk=ausencia.periodo_id)
 	if ausencia.periodo.estado != "abierto":
 		raise ValidationError("El período está cerrado; la ausencia no se puede anular.")
 	periodo = ausencia.periodo
 	disponibles_con = periodo.dias_totales - _dias_ausente(ausencia.funcionario, periodo)
 	disponibles_sin = disponibles_con + ausencia.dias
-	metas = [(meta, False) for meta in Meta.objects.select_for_update().filter(pk__in=ausencia.ajustes.values("meta_id"))]
-	ajustes = _aplicar_factor(ausencia, metas, disponibles_con, disponibles_sin, hoy)
+	metas = Meta.objects.select_for_update().filter(
+		periodo=periodo, funcionario_id=funcionario_id,
+	).filter(Q(pk__in=ausencia.ajustes.values("meta_id")) | Q(objetivo_base_ausencia__isnull=False))
+	ajustes = []
+	if ausencia.dias:
+		if disponibles_con <= 0:
+			raise ValidationError("Revisa los ajustes históricos: no hay días laborales disponibles para restituir las metas.")
+		ajustes = _aplicar_factor(ausencia, [(meta, False) for meta in metas], disponibles_con, disponibles_sin, hoy)
 	ausencia.estado = "anulada"
 	ausencia.anulada_por = usuario
 	ausencia.anulada_en = timezone.now()

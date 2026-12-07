@@ -54,28 +54,28 @@
   ],
   "autoridades": [
     {
-      "nombre": "Daniela Norambuena Borgheresi",
+      "nombre": "Autoridad de demostración 01",
       "cargo": "Alcaldesa",
-      "periodo": "2024-2028",
-      "resena": "Lidera la gestión municipal con foco en ordenamiento territorial, espacios públicos, seguridad y cercanía con organizaciones sociales."
+      "periodo": "Período de demostración",
+      "resena": "Ficha sintética para mostrar el directorio institucional."
     },
     {
-      "nombre": "Concejo Municipal",
+      "nombre": "Autoridad de demostración 02",
       "cargo": "Concejo Municipal",
-      "periodo": "2024-2028",
-      "resena": "Órgano colegiado que fiscaliza, aprueba el presupuesto y representa a la comunidad en las decisiones comunales."
+      "periodo": "Período de demostración",
+      "resena": "Ficha sintética para mostrar el directorio institucional."
     },
     {
-      "nombre": "Administración Municipal",
+      "nombre": "Autoridad de demostración 03",
       "cargo": "Administradora Municipal",
-      "periodo": "Gestión vigente",
-      "resena": "Coordina las direcciones, el cumplimiento del plan de desarrollo comunal y la operación cotidiana del municipio."
+      "periodo": "Período de demostración",
+      "resena": "Ficha sintética para mostrar el directorio institucional."
     },
     {
-      "nombre": "Secretaría Municipal",
+      "nombre": "Autoridad de demostración 04",
       "cargo": "Secretario Municipal",
-      "periodo": "Gestión vigente",
-      "resena": "Ministro de fe institucional, actúa en actos oficiales, concejo y documentación municipal."
+      "periodo": "Período de demostración",
+      "resena": "Ficha sintética para mostrar el directorio institucional."
     }
   ],
   "contacto": {

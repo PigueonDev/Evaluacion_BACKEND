@@ -3,10 +3,11 @@ from urllib.parse import quote
 
 from django.conf import settings
 from django.core.exceptions import SuspiciousFileOperation
+from django.utils.cache import patch_cache_control
 from django.http import FileResponse, Http404, HttpResponse
 from django.utils._os import safe_join
 
-from .permisos import solo_personal
+from .permisos import GRUPO_ADMINISTRATIVO, es_administrador, grupo_usuario, perfil_funcionario, solo_personal
 
 TIPOS_IMAGEN = {
     ".png": "image/png",
@@ -25,14 +26,40 @@ def _disposicion(ruta):
     return "attachment", None
 
 
+def _puede_descargar(usuario, ruta):
+    from oficina.models import Reconocimiento
+    from servicios.models import Evidencia
+
+    if es_administrador(usuario):
+        return True
+    perfil = perfil_funcionario(usuario)
+    if perfil is None or not perfil.activo:
+        return False
+    if ruta.startswith("evidencias/") and usuario.has_perm("servicios.view_evidencia"):
+        return Evidencia.objects.filter(
+            archivo=ruta, actividad__funcionario__delegacion_id=perfil.delegacion_id,
+        ).exists()
+    if ruta.startswith("reconocimientos/") and usuario.has_perm("oficina.view_reconocimiento"):
+        reconocimientos = Reconocimiento.objects.filter(
+            respaldo=ruta, funcionario__delegacion_id=perfil.delegacion_id,
+        )
+        if grupo_usuario(usuario) == GRUPO_ADMINISTRATIVO:
+            reconocimientos = reconocimientos.filter(funcionario=perfil)
+        return reconocimientos.exists()
+    return False
+
+
 @solo_personal
 def archivo_protegido(request, ruta):
     """Entrega archivos subidos (evidencias) solo al personal autenticado."""
     try:
-        ruta_absoluta = safe_join(settings.MEDIA_ROOT, ruta)
+        raiz = os.path.realpath(settings.MEDIA_ROOT)
+        ruta_absoluta = safe_join(raiz, ruta)
+        if os.path.relpath(ruta_absoluta, raiz) != ruta or os.path.realpath(ruta_absoluta) != ruta_absoluta:
+            raise Http404
     except SuspiciousFileOperation:
         raise Http404
-    if not os.path.isfile(ruta_absoluta):
+    if not _puede_descargar(request.user, ruta) or not os.path.isfile(ruta_absoluta):
         raise Http404
 
     disposicion, tipo = _disposicion(ruta)
@@ -42,7 +69,12 @@ def archivo_protegido(request, ruta):
         respuesta["X-Accel-Redirect"] = f"/media-protegida/{quote(ruta)}"
     else:
         opciones = {"content_type": tipo} if tipo else {}
-        respuesta = FileResponse(open(ruta_absoluta, "rb"), **opciones)
+        try:
+            archivo = open(ruta_absoluta, "rb")
+        except (FileNotFoundError, PermissionError, IsADirectoryError) as error:
+            raise Http404 from error
+        respuesta = FileResponse(archivo, **opciones)
     respuesta["Content-Disposition"] = f"{disposicion}; filename*=UTF-8''{quote(os.path.basename(ruta))}"
     respuesta["X-Content-Type-Options"] = "nosniff"
+    patch_cache_control(respuesta, private=True, no_store=True)
     return respuesta

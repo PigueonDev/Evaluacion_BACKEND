@@ -1,0 +1,43 @@
+Resultados de laboratorio con datos sintéticos
+
+Línea base SQLite
+Ran 206 tests in 80.947s
+OK (skipped=1)
+System check identified no issues (0 silenced).
+
+Suite final SQLite
+Ran 210 tests in 92.685s
+OK (skipped=1)
+System check identified no issues (0 silenced).
+
+Suite final MariaDB
+Ran 210 tests in 102.317s
+OK
+System check identified no issues (0 silenced).
+
+Chromium y SQLite
+Ran 1 test in 4.987s
+OK
+System check identified no issues (0 silenced).
+
+Chromium y MariaDB
+Ran 1 test in 4.871s
+OK
+System check identified no issues (0 silenced).
+
+Ensayo del respaldo cifrado
+Verificado: MariaDB, evidencias, configuración y revisión de código.
+11.4.14-MariaDB-ubu2404
+Fila sintetica QA
+Evidencia y configuración recuperadas byte por byte.
+Respaldo/recuperación falló: La suma del archivo cifrado no coincide.
+
+Regresión de SCRUM-68 y SCRUM-69 en Chromium (sqlite)
+Ran 1 test in 11.522s
+OK
+System check identified no issues (0 silenced).
+
+Regresión de SCRUM-68 y SCRUM-69 en Chromium (mysql)
+Ran 1 test in 12.348s
+OK
+System check identified no issues (0 silenced).

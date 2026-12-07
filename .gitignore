@@ -9,3 +9,6 @@ db.sqlite3
 media/
 .cache/
 correos_enviados/
+
+# Padrones de importación suministrados fuera del repositorio.
+/datos/*.xlsx

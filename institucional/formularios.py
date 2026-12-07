@@ -2,10 +2,11 @@
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db import models, transaction
 from django.utils.text import slugify
 
 from laserena.rut import normalizar_rut
-from servicios.models import TELEFONO_ACTIVIDAD, ItemMedicion, Meta, Periodo, SubtipoAtencion, TipoAtencion
+from servicios.models import TELEFONO_ACTIVIDAD, DiaNoComputable, ItemMedicion, Meta, Periodo, SubtipoAtencion, TipoAtencion
 
 from .models import Cargo, Delegacion, Funcionario, Hito, Territorio, Vecino
 
@@ -16,7 +17,9 @@ def _control(widget):
 
 
 class DelegacionForm(forms.ModelForm):
-	territorio = forms.ChoiceField(label="Territorio")
+	territorio = forms.ModelChoiceField(
+		label="Territorio", queryset=Territorio.objects.none(), to_field_name="nombre",
+	)
 
 	class Meta:
 		model = Delegacion
@@ -25,11 +28,11 @@ class DelegacionForm(forms.ModelForm):
 
 	def __init__(self, *args, **kwargs):
 		super().__init__(*args, **kwargs)
-		opciones = [(territorio.nombre, territorio.nombre) for territorio in Territorio.objects.filter(activo=True)]
-		actual = (self.instance.territorio or "") if self.instance.pk else ""
-		if actual and actual not in dict(opciones):
-			opciones.insert(0, (actual, actual))
-		self.fields["territorio"].choices = opciones
+		self.fields["territorio"].queryset = Territorio.objects.filter(
+			models.Q(activo=True) | models.Q(pk=self.instance.territorio_id),
+		)
+		if self.instance.territorio_id:
+			self.initial["territorio"] = self.instance.territorio.nombre
 		self.fields["slug"].required = False
 		self.fields["slug"].help_text = "Vacío: se arma a partir del nombre."
 		for nombre, campo in self.fields.items():
@@ -108,7 +111,7 @@ class VecinoForm(forms.ModelForm):
 	def clean_rut(self):
 		rut = (self.cleaned_data.get("rut") or "").strip()
 		if not rut:
-			return ""
+			return None
 		return normalizar_rut(rut)
 
 	def clean_telefono(self):
@@ -183,7 +186,7 @@ class MetaFuncionarioForm(forms.Form):
 	funcionario = forms.ModelChoiceField(label="Funcionario", queryset=Funcionario.objects.none())
 	item = forms.ModelChoiceField(label="Ítem", queryset=ItemMedicion.objects.none())
 	objetivo = forms.DecimalField(label="Cantidad exigida", min_value=0.01, max_digits=10, decimal_places=2)
-	ponderador = forms.DecimalField(label="Ponderador (%)", min_value=0, max_digits=5, decimal_places=2)
+	ponderador = forms.DecimalField(label="Ponderador (%)", min_value=0, max_value=100, max_digits=5, decimal_places=2)
 
 	def __init__(self, *args, periodo=None, **kwargs):
 		super().__init__(*args, **kwargs)
@@ -197,17 +200,21 @@ class MetaFuncionarioForm(forms.Form):
 	def clean(self):
 		limpio = super().clean()
 		funcionario = limpio.get("funcionario")
-		item = limpio.get("item")
 		if funcionario and funcionario.cargo.nombre.casefold() == "delegado":
 			self.add_error("funcionario", "El cargo Delegado no contabiliza actividades ni solicitudes. No se le fija una meta de puntaje.")
-		if self.periodo and funcionario and item:
-			existe = Meta.objects.filter(periodo=self.periodo, funcionario=funcionario, item=item)
-			limpio["meta_existente"] = existe.first()
 		return limpio
 
+	@transaction.atomic
 	def save(self):
 		datos = self.cleaned_data
-		meta = datos.get("meta_existente") or Meta(periodo=self.periodo, funcionario=datos["funcionario"], item=datos["item"])
+		funcionario = Funcionario.objects.select_for_update().get(pk=datos["funcionario"].pk)
+		periodo = Periodo.objects.select_for_update().get(pk=self.periodo.pk)
+		if periodo.estado != "abierto":
+			raise forms.ValidationError("El trimestre cerrado no admite cambios de metas.")
+		clave = {"periodo": periodo, "funcionario": funcionario, "item": datos["item"]}
+		meta = Meta.objects.select_for_update().filter(**clave).first() or Meta(**clave)
+		if meta.objetivo != datos["objetivo"]:
+			meta.objetivo_base_ausencia = None
 		meta.objetivo = datos["objetivo"]
 		meta.ponderador = datos["ponderador"]
 		meta.full_clean()
@@ -284,3 +291,14 @@ class SubtipoAtencionForm(forms.ModelForm):
 		if commit:
 			subtipo.save()
 		return subtipo
+
+
+class DiaNoComputableForm(forms.ModelForm):
+	class Meta:
+		model = DiaNoComputable
+		fields = ["fecha", "tipo", "motivo"]
+		widgets = {
+			"fecha": forms.DateInput(attrs={"type": "date", "class": "form-control"}),
+			"tipo": forms.Select(attrs={"class": "form-select"}),
+			"motivo": forms.TextInput(attrs={"class": "form-control"}),
+		}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titulo %}Notificaciones · SGR{% endblock %}
+{% block contenido %}
+{% include "includes/cabecera.html" with antetitulo="Mi panel" titulo="Notificaciones internas" %}
+<section class="container py-5">
+<div id="centro-notificaciones" data-panel-actualizable class="row g-4">
+    <div class="col-lg-5">
+        <article class="tarjeta-info h-100">
+            <h2 class="h5">Actividades pendientes de aprobación <span class="badge text-bg-primary">{{ pendientes }}</span></h2>
+            <p>{% if revisa %}Actividades revisables en la semana laboral vigente.{% else %}Registros propios pendientes o con solicitud de antecedentes.{% endif %}</p>
+            <ul class="list-unstyled">
+                {% for actividad in listado %}
+                <li class="border-bottom py-2">{{ actividad.fecha|date:"d/m" }} · <strong>{{ actividad.item.nombre }}</strong> <span class="small">{{ actividad.get_estado_display }}</span>{% if revisa %}<br>{{ actividad.funcionario.nombre_completo }}{% endif %}</li>
+                {% empty %}<li>Sin actividades pendientes en este ámbito.</li>{% endfor %}
+            </ul>
+            {% if revisa %}<a href="{% url 'servicios:aprobaciones' %}">Abrir aprobaciones</a>{% else %}<a href="{% url 'servicios:actividades' %}">Ver mis actividades</a>{% endif %}
+        </article>
+    </div>
+    <div class="col-lg-7">
+        <article class="panel-tabla">
+            <div class="panel-tabla-encabezado"><h2 class="h5 mb-0">Alertas de cumplimiento{% if periodo %} · {{ periodo.nombre }}{% endif %}</h2></div>
+            <ul class="list-group list-group-flush">
+                {% for fila in alertas %}
+                <li class="list-group-item py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <span><strong>{{ fila.funcionario.nombre_completo }}</strong><br><small>Objetivo al día: {{ fila.esperado|floatformat:1 }} %</small></span>
+                    <span class="semaforo semaforo-{{ fila.semaforo }}">{% if fila.semaforo == "ambar" %}Naranjo{% else %}Rojo{% endif %} · {{ fila.total|floatformat:1 }} %</span>
+                </li>
+                {% empty %}<li class="list-group-item py-3">Sin alertas activas de cumplimiento.</li>{% endfor %}
+            </ul>
+            {% if alertas.has_other_pages %}
+            <nav class="p-3 d-flex gap-3" aria-label="Páginas de alertas">
+                {% if alertas.has_previous %}<a href="?pagina={{ alertas.previous_page_number }}">Anterior</a>{% endif %}
+                <span>Página {{ alertas.number }} de {{ alertas.paginator.num_pages }}</span>
+                {% if alertas.has_next %}<a href="?pagina={{ alertas.next_page_number }}">Siguiente</a>{% endif %}
+            </nav>
+            {% endif %}
+        </article>
+    </div>
+</div>
+</section>
+<script src="{% static 'js/panel-indicadores.js' %}" defer></script>
+{% endblock %}

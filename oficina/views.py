@@ -10,6 +10,7 @@ from laserena.filtros import parametro_permitido, texto_busqueda
 from laserena.permisos import (
 	GRUPO_ADMINISTRATIVO,
 	acotar_ambito,
+	exigir_ambito_operativo,
 	con_permiso,
 	grupo_usuario,
 	perfil_funcionario,
@@ -82,6 +83,7 @@ def carta_detalle(request, pk):
 
 
 @con_permiso("oficina.add_carta")
+@exigir_ambito_operativo
 def carta_crear(request):
 	form = CartaForm(request.POST or None, usuario=request.user)
 	if request.method == "POST" and form.is_valid():
@@ -168,6 +170,7 @@ def beneficio_detalle(request, pk):
 
 
 @con_permiso("oficina.add_beneficionino")
+@exigir_ambito_operativo
 def beneficio_crear(request):
 	form = BeneficioForm(request.POST or None, usuario=request.user)
 	if request.method == "POST" and form.is_valid():
@@ -234,6 +237,7 @@ def ausencias(request):
 
 
 @con_permiso("oficina.add_ausencia")
+@exigir_ambito_operativo
 def ausencia_registrar(request):
 	form = AusenciaForm(request.POST or None, usuario=request.user)
 	if request.method == "POST" and form.is_valid():
@@ -305,6 +309,7 @@ def reconocimientos(request):
 
 
 @con_permiso("oficina.add_reconocimiento")
+@exigir_ambito_operativo
 def reconocimiento_crear(request):
 	form = ReconocimientoForm(request.POST or None, request.FILES or None, usuario=request.user)
 	if request.method == "POST" and form.is_valid():
