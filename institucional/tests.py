@@ -1,3 +1,7 @@
+from io import StringIO
+from secrets import token_urlsafe
+from unittest.mock import patch
+
 import os
 import re
 import shutil
@@ -21,7 +25,7 @@ from laserena.permisos import GRUPO_ADMINISTRADOR, GRUPO_ADMINISTRATIVO, GRUPO_S
 
 from .models import Cargo, Delegacion, Funcionario
 
-CLAVE = "Serena-demo-2026"
+CLAVE = "Clave-sintetica-QA-2026"
 
 
 def crear_usuario(username, grupo=None, delegacion=None, cargo=None, **extra):
@@ -363,8 +367,22 @@ class PerfilesYMantenedorUsuariosTest(TestCase):
 			for nombre in ("institucional:panel", "institucional:usuarios", "institucional:usuario_crear", "institucional:grupos"):
 				self.assertEqual(self.client.get(reverse(nombre)).status_code, 403, f"{grupo} {nombre}")
 
+	def test_cargar_demo_requiere_entorno_y_clave(self):
+		from django.core.management.base import CommandError
+
+		with self.settings(DEBUG=False), self.assertRaisesMessage(CommandError, "requiere DEBUG=True"):
+			call_command("cargar_datos_demo")
+		with self.settings(DEBUG=True), patch.dict("os.environ", {"SGR_DEMO_PASSWORD": ""}):
+			with self.assertRaisesMessage(CommandError, "al menos 16 caracteres"):
+				call_command("cargar_datos_demo")
+		self.assertFalse(get_user_model().objects.filter(username="admin.demo").exists())
+
 	def test_cargar_datos_demo_asigna_grupos(self):
-		call_command("cargar_datos_demo")
+		clave = token_urlsafe(24)
+		salida = StringIO()
+		with self.settings(DEBUG=True), patch.dict("os.environ", {"SGR_DEMO_PASSWORD": clave}):
+			call_command("cargar_datos_demo", stdout=salida)
+		self.assertNotIn(clave, salida.getvalue())
 		esperado = {
 			"admin.demo": GRUPO_ADMINISTRADOR,
 			"delegado.demo": GRUPO_SUPERVISOR,
@@ -374,6 +392,6 @@ class PerfilesYMantenedorUsuariosTest(TestCase):
 		for username, grupo in esperado.items():
 			cuenta = get_user_model().objects.get(username=username)
 			self.assertEqual(grupo_usuario(cuenta), grupo, username)
-			self.assertTrue(cuenta.check_password(CLAVE))
+			self.assertTrue(cuenta.check_password(clave))
 			self.assertFalse(cuenta.is_superuser)
 		self.assertEqual(Group.objects.count(), 3)

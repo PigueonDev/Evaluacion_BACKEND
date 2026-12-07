@@ -128,7 +128,7 @@ class _ConLimiteDeIntentos:
     summary="Obtener el token de acceso y el de renovación",
     description="Entrega un **token de acceso** (`access`, 15 min) y un **token de renovación** (`refresh`, 8 h) a una cuenta activa del SGR. Los nombres `username`, `password`, `access` y `refresh` son los del estándar JWT de SimpleJWT. Copia el valor de `access` en el botón **Authorize** (Autorizar) de Swagger.",
     examples=[
-        OpenApiExample("Credenciales", value={"username": "admin.demo", "password": "Serena-demo-2026"}, request_only=True),
+        OpenApiExample("Credenciales", value={"username": "admin.demo", "password": "CLAVE_DEL_ENTORNO_DE_PRUEBA"}, request_only=True),
         OpenApiExample("Tokens emitidos", value=EJEMPLO_TOKEN, response_only=True, status_codes=["200"]),
     ],
     responses={200: TokenRespuestaSerializer, 400: ERROR_400, 401: OpenApiResponse(ErrorSerializer, description="Usuario o contraseña incorrectos, o cuenta sin perfil SGR.", examples=[

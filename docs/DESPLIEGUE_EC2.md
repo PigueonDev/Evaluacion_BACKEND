@@ -1,0 +1,311 @@
+# Actualización del SGR en la EC2 existente
+
+Procedimiento manual para Amazon Linux 2023, Python 3.11, Django 5.2, MariaDB, Nginx y Gunicorn administrado por `laserena`. La instalación permanece en `/var/www/negocio`. Ejecutar después de aprobar el [protocolo municipal](ACEPTACION_MUNICIPAL.md) y acordar una ventana de mantenimiento y recuperación. La candidata no se desplegó durante la auditoría.
+
+## 1. Conectar e inventariar
+
+Desde el equipo del operador, usar la IP o el DNS vigente y la clave SSH asignada. Validar la huella SSH por el canal autorizado al conectar por primera vez. Alternativamente abrir EC2 Instance Connect y empezar por `cd /var/www/negocio`.
+
+```bash
+ssh -i ~/.ssh/clave-ec2.pem ec2-user@HOST_EC2
+cd /var/www/negocio
+git status --short
+git rev-parse HEAD
+sudo systemctl show laserena -p User -p Group -p WorkingDirectory -p FragmentPath -p DropInPaths -p ActiveState
+sudo nginx -t
+df -h /var/www/negocio /var/backups
+python3.11 --version
+```
+
+Detener la actualización si hay cambios locales que Git pueda sobrescribir, la unidad apunta a otro directorio o el disco no alcanza para el respaldo, ambos entornos virtuales y los estáticos. Guardar los cambios locales por el procedimiento del equipo. Inventariar el alias `/static/`, la ruta de certificados, el archivo Nginx que está activo y cualquier override de systemd. Confirmar que la BD configurada sea MariaDB y exista un archivo de opciones de respaldo administrado con modo 0600. Probar restauración en otra base antes de programar el cambio.
+
+Si Python 3.11 o las herramientas faltan, instalar las necesarias en una ventana aprobada. Conservar la instalación MariaDB existente y su versión.
+
+```bash
+sudo dnf install python3.11 python3.11-pip nginx git gnupg2
+command -v mariadb
+command -v mariadb-dump
+```
+
+Usar el cliente de la familia MariaDB instalada. En el repositorio de AL2023 que ofrece MariaDB 10.5, el paquete de cliente es `mariadb105`. La aplicación usa PyMySQL incluido en sus dependencias.
+
+## 2. Identificar la candidata y crear el respaldo
+
+La etiqueta anotada identifica el commit exacto. Comparar el hash completo con el publicado en el PR antes de continuar. Si GitHub solicita autenticación, usar la credencial administrada del repositorio. Evitar tokens dentro de URLs o comandos.
+
+```bash
+cd /var/www/negocio
+git fetch origin refs/heads/mejoras/auditoria-sgr:refs/remotes/origin/mejoras/auditoria-sgr
+git fetch origin refs/tags/sgr-rc-etapa6:refs/tags/sgr-rc-etapa6
+SGR_ANTERIOR=$(git rev-parse HEAD)
+SGR_CANDIDATA=$(git rev-parse 'sgr-rc-etapa6^{commit}')
+printf 'Anterior %s\nCandidata %s\n' "$SGR_ANTERIOR" "$SGR_CANDIDATA"
+git merge-base --is-ancestor "$SGR_CANDIDATA" origin/mejoras/auditoria-sgr
+```
+
+Si se actualiza desde `141cf31`, la candidata de etapa 6 no introduce migraciones ni nuevas dependencias. Para una versión anterior, revisar las migraciones pendientes y ensayarlas con un volcado en un entorno aislado. No arrancar la candidata contra una base de producción sin ese ensayo.
+
+Configurar las variables siguientes con los valores reales de la instalación. Si falta el archivo de opciones de MariaDB, crear el directorio con `sudo install -d -m 0750 /etc/sgr`, crear el archivo nuevo con `sudo install -m 0600 /dev/null /etc/sgr/mariadb-respaldo.cnf` y editarlo con `sudoedit`. Debe incluir una sección `[client]` con el host y la credencial de respaldo correspondiente. La huella GPG se obtiene por un canal independiente. Instalar solo la clave pública en el llavero de respaldo.
+
+```bash
+SGR_DB='REEMPLAZAR_NOMBRE_BD'
+SGR_GPG='REEMPLAZAR_HUELLA_GPG_COMPLETA'
+SGR_OPCIONES=/etc/sgr/mariadb-respaldo.cnf
+SGR_BACKUPS=/var/backups/sgr
+SGR_GNUPG=/etc/sgr/gpg
+SGR_ID="previo-etapa6-$(date -u +%Y%m%dT%H%M%SZ)"
+
+sudo install -d -m 0700 "$SGR_BACKUPS" "$SGR_GNUPG"
+# En la preparación inicial, importar la clave pública verificada.
+# sudo env GNUPGHOME="$SGR_GNUPG" gpg --import /ruta/autorizada/clave-publica.asc
+sudo env GNUPGHOME="$SGR_GNUPG" gpg --list-keys "$SGR_GPG"
+sudo test -r "$SGR_OPCIONES"
+sudo test -r /var/www/negocio/.env
+sudo test -d /var/www/negocio/media
+```
+
+Pausar tareas, integraciones y otros escritores. Detener el servicio para respaldar archivos y base en el mismo punto lógico. Si un comando falla, recuperar el servicio anterior antes de reabrir la ventana.
+
+```bash
+sudo install -d -m 0755 /usr/local/libexec/sgr
+sudo install -m 0755 deploy/respaldo_sgr.py /usr/local/libexec/sgr/respaldo_sgr.py
+sudo systemctl stop laserena
+sudo env GNUPGHOME="$SGR_GNUPG" python3.11 /usr/local/libexec/sgr/respaldo_sgr.py crear \
+  --proyecto /var/www/negocio --destino "$SGR_BACKUPS" --opciones "$SGR_OPCIONES" \
+  --base "$SGR_DB" --nombre "$SGR_ID" --destinatario "$SGR_GPG" --revision "$SGR_ANTERIOR"
+sudo test -s "$SGR_BACKUPS/sgr-$SGR_ID.tar.gpg"
+sudo test -s "$SGR_BACKUPS/sgr-$SGR_ID.tar.gpg.sha256"
+```
+
+El paquete respalda MariaDB, `media/`, `.env` y el SHA. Para la configuración del servidor, conservar una copia cifrada de los archivos de Nginx y de la unidad efectiva fuera de Git. El siguiente ejemplo usa la ruta de unidad de referencia. Si `FragmentPath` o `DropInPaths` indican otras rutas, incluirlas en el archivo. Gestionar los certificados y las claves privadas de TLS con el respaldo del operador de certificados.
+
+```bash
+sudo bash -o pipefail -c '
+  umask 077
+  export GNUPGHOME="$1"
+  tar -C / -czf - etc/nginx etc/systemd/system/laserena.service |
+    gpg --batch --trust-model always --recipient "$2" --output "$3" --encrypt
+' _ "$SGR_GNUPG" "$SGR_GPG" "$SGR_BACKUPS/$SGR_ID-servidor.tar.gz.gpg"
+```
+
+Verificar el paquete con `respaldo_sgr.py verificar` desde el entorno de recuperación con la clave privada. Registrar el resultado antes de continuar. [Preparación y recuperación del respaldo](OPERACION_SGR.md#respaldo-cifrado-de-etapa-4)
+
+## 3. Actualizar código, dependencias y estáticos
+
+Mantener `.env`, la base y `media/` en sus ubicaciones existentes. Ejecutar como propietario del proyecto, normalmente `ec2-user`. Si se usa la unidad de referencia, dejar Gunicorn enlazado a `127.0.0.1:8000`. El entorno anterior se conserva para rollback. Se instala el nuevo en la ruta definitiva porque los ejecutables del entorno virtual pueden contener esa ruta.
+
+```bash
+cd /var/www/negocio
+git switch --detach "$SGR_CANDIDATA"
+test "$(git rev-parse HEAD)" = "$SGR_CANDIDATA"
+mv .venv ".venv-anterior-$SGR_ID"
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip check
+```
+
+Editar el `.env` existente localmente. No copiar el de ejemplo sobre él.
+
+```bash
+chmod 600 .env
+nano .env
+```
+
+Comprobar `DEBUG=False`, `ALLOWED_HOSTS` con el dominio real, `DB_ENGINE=mysql`, las variables `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` y `DB_PORT` y las claves existentes. Conservar `MEDIA_X_ACCEL=false` para la entrega privada probada. Mantener `HTTPS=True` si la configuración TLS ya funciona. Mantener bajo control los secretos de Django, JWT y SMTP y no exponerlos en terminal o registros. Revisar con el administrador si existen cuentas demo heredadas y retirarlas o rotarlas antes de la habilitación municipal.
+
+```bash
+.venv/bin/python manage.py check
+.venv/bin/python manage.py migrate --plan
+```
+
+Comparar el plan con el ensayado. Desde SCRUM-70 debe estar vacío. Si el plan previamente aprobado contiene migraciones, ejecutarlas con la aplicación detenida.
+
+```bash
+.venv/bin/python manage.py migrate --noinput
+.venv/bin/python manage.py migrate --check
+test ! -L staticfiles
+if [ -d staticfiles ]; then mv staticfiles "staticfiles-anterior-$SGR_ID"; fi
+.venv/bin/python manage.py collectstatic --noinput
+sudo nginx -t
+sudo systemctl start laserena
+sudo systemctl reload nginx
+sudo systemctl status laserena --no-pager
+```
+
+Los estáticos de la versión usan permisos de lectura pública. Las evidencias conservan sus permisos privados. Revisar `sudo journalctl -u laserena -n 80 --no-pager` si el servicio no arranca. Ejecutar `sudo systemctl daemon-reload` antes de iniciar solo cuando se haya modificado la unidad o un override.
+
+## 4. HTTPS y proxy
+
+Si ya existe HTTPS válido, comprobar el certificado y que el bloque TLS envíe `X-Forwarded-Proto $scheme` en las ubicaciones con proxy. Preservar el bloque `internal` de adjuntos. Para habilitar TLS por primera vez, apuntar el DNS a la instancia, autorizar 80/443 según el método de validación y conservar 22 restringido. El puerto 8000 permanece local y 3306 queda restringido al origen autorizado.
+
+Ejemplo con certificado ACME por webroot. Usar la configuración Nginx efectiva mostrada por `sudo nginx -T`. Agregar primero al bloque HTTP del dominio la ubicación siguiente, antes de activar la redirección.
+
+```nginx
+location ^~ /.well-known/acme-challenge/ {
+    root /var/www/acme;
+}
+```
+
+```bash
+SGR_DOMINIO='REEMPLAZAR_DOMINIO'
+SGR_EMAIL_CERT='REEMPLAZAR_CORREO_OPERATIVO'
+sudo install -d -m 0755 /var/www/acme/.well-known/acme-challenge
+sudo nginx -t
+sudo systemctl reload nginx
+sudo python3.11 -m venv /opt/sgr-certbot
+sudo /opt/sgr-certbot/bin/pip install certbot
+sudo /opt/sgr-certbot/bin/certbot certonly --webroot -w /var/www/acme \
+  --agree-tos --non-interactive --email "$SGR_EMAIL_CERT" -d "$SGR_DOMINIO"
+```
+
+En el bloque que contiene las ubicaciones Django, fijar `server_name` al dominio, mover la escucha a `listen 443 ssl;` y configurar `ssl_certificate /etc/letsencrypt/live/DOMINIO/fullchain.pem;` y `ssl_certificate_key /etc/letsencrypt/live/DOMINIO/privkey.pem;`, sustituyendo DOMINIO. En otro bloque con `listen 80;` y el mismo nombre, mantener la ubicación ACME y agregar `location / { return 301 https://$host$request_uri; }`. Mantener el proxy, alias, cabeceras y límites existentes en el bloque 443. Ejecutar las comprobaciones antes de cambiar `HTTPS=True`.
+
+```bash
+sudo nginx -t
+sudo systemctl reload nginx
+curl -fsSI "https://$SGR_DOMINIO/acceso/"
+sudo /opt/sgr-certbot/bin/certbot renew --dry-run
+```
+
+Configurar después `HTTPS=True` en `.env` y reiniciar `laserena`. Si se instaló Certbot en este procedimiento y todavía no existe una tarea de renovación, se puede configurar esta unidad y su temporizador.
+
+```bash
+sudo tee /etc/systemd/system/sgr-certbot-renew.service >/dev/null <<'UNIT'
+[Unit]
+Description=Renovación TLS del SGR
+[Service]
+Type=oneshot
+ExecStart=/opt/sgr-certbot/bin/certbot renew --quiet --deploy-hook 'systemctl reload nginx'
+UNIT
+sudo tee /etc/systemd/system/sgr-certbot-renew.timer >/dev/null <<'UNIT'
+[Unit]
+Description=Comprobación diaria de certificados TLS del SGR
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+sudo systemctl daemon-reload
+sudo systemctl enable --now sgr-certbot-renew.timer
+sudo systemctl list-timers sgr-certbot-renew.timer
+```
+
+Ejecutar `.venv/bin/python manage.py check --deploy` y registrar las observaciones antes de la habilitación.
+
+## 5. Comprobar funcionamiento
+
+```bash
+SGR_DOMINIO='REEMPLAZAR_DOMINIO'
+sudo systemctl is-active laserena nginx
+cd /var/www/negocio
+git rev-parse HEAD
+.venv/bin/python manage.py migrate --check
+curl -fsS -o /dev/null -w '%{http_code}\n' "https://$SGR_DOMINIO/acceso/"
+curl -fsS -o /dev/null -w '%{http_code} %{content_type}\n' \
+  "https://$SGR_DOMINIO/static/drf_spectacular_sidecar/swagger-ui-dist/swagger-ui-bundle.js"
+```
+
+Abrir en navegador Swagger y comprobar que carga la interfaz. Probar con las cuentas de ensayo el acceso, la aprobación y la actualización de cumplimiento. Abrir Excel y PDF con el mismo período, revisar que finalicen y comparar con el panel. Verificar foto autorizada 200, otra delegación 404 y ubicación interna 404. Confirmar salud administrativa y respuesta no autorizada para otros perfiles. Aplicar el [protocolo de aceptación](ACEPTACION_MUNICIPAL.md) y reanudar los escritores únicamente después del visto bueno.
+
+## 6. Respaldos programados
+
+El respaldo coordina MariaDB y archivos. Si se automatiza con detención de Gunicorn, la ventana debe admitir ese tiempo sin servicio y cubrir otros escritores. En una instalación con escritores externos o sin ventana nocturna, usar instantáneas coordinadas del proveedor y documentar la recuperación equivalente.
+
+Crear `/etc/sgr/respaldo.env` con modo 0600 y las variables `SGR_DB` y `SGR_GPG` verificadas. Preparar las rutas /etc/sgr/mariadb-respaldo.cnf, /etc/sgr/gpg y /var/backups/sgr de la sección 2. Instalar este ejecutable como `/usr/local/sbin/sgr-respaldo-nocturno`, propietario root y modo 0700. Solo se usa si detener Gunicorn pausa todas las escrituras pertinentes.
+
+```bash
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd /var/www/negocio
+export GNUPGHOME=/etc/sgr/gpg
+: "${SGR_DB:?Falta nombre de BD}" "${SGR_GPG:?Falta huella GPG}"
+systemctl is-active --quiet laserena
+trap 'systemctl start laserena' EXIT
+systemctl stop laserena
+python3.11 /usr/local/libexec/sgr/respaldo_sgr.py crear \
+  --proyecto /var/www/negocio --destino /var/backups/sgr \
+  --opciones /etc/sgr/mariadb-respaldo.cnf --base "$SGR_DB" \
+  --nombre "programado-$(date -u +%Y%m%dT%H%M%SZ)" \
+  --destinatario "$SGR_GPG" --revision "$(runuser -u ec2-user -- git rev-parse HEAD)"
+```
+
+En `/etc/systemd/system/sgr-respaldo.service`:
+
+```ini
+[Unit]
+Description=Respaldo cifrado del SGR
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/sgr/respaldo.env
+ExecStart=/usr/local/sbin/sgr-respaldo-nocturno
+```
+
+En `/etc/systemd/system/sgr-respaldo.timer`, ajustar la hora a la ventana acordada. Este ejemplo usa la zona chilena y evita ejecutar un respaldo atrasado al arrancar el servidor.
+
+```ini
+[Unit]
+Description=Ventana nocturna de respaldo SGR
+[Timer]
+OnCalendar=*-*-* 03:00:00 America/Santiago
+Persistent=false
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now sgr-respaldo.timer
+sudo systemctl list-timers sgr-respaldo.timer
+sudo journalctl -u sgr-respaldo.service -n 30 --no-pager
+```
+
+Copiar el paquete cifrado y su suma a un almacén privado fuera de la instancia, según la retención municipal. Revisar los resultados del temporizador, comprobar que `laserena` volvió a estar activo y practicar restauración periódica con la clave privada fuera del servidor.
+
+## 7. Rollback
+
+Si no hubo cambios de esquema, detener la candidata, recuperar código, entorno y estáticos anteriores. Conservar ambos estados para diagnóstico. Usar el SHA anterior y el identificador real del respaldo.
+
+```bash
+cd /var/www/negocio
+sudo systemctl stop laserena
+git switch --detach "$SGR_ANTERIOR"
+mv .venv ".venv-fallida-$SGR_ID"
+mv ".venv-anterior-$SGR_ID" .venv
+if [ -d staticfiles ]; then mv staticfiles "staticfiles-fallida-$SGR_ID"; fi
+if [ -d "staticfiles-anterior-$SGR_ID" ]; then
+  mv "staticfiles-anterior-$SGR_ID" staticfiles
+else
+  .venv/bin/python manage.py collectstatic --noinput
+fi
+.venv/bin/python manage.py migrate --check
+sudo nginx -t
+sudo systemctl start laserena
+sudo systemctl reload nginx
+sudo systemctl status laserena --no-pager
+```
+
+Si se editó `.env` durante el cambio, recuperar los valores anteriores desde la copia verificada y revisar su destino de MariaDB antes de instalarlo. Por ejemplo, con el conjunto verificado accesible en `SGR_RESTORE_ROOT` y la cuenta de referencia:
+
+```bash
+sudo install -o ec2-user -g ec2-user -m 0600 \
+  "$SGR_RESTORE_ROOT/verificado/configuracion.env" /var/www/negocio/.env
+```
+
+Realizar esta restauración antes de validar y arrancar la versión anterior. Si cambió Nginx o systemd, restaurar selectivamente los archivos de configuración respaldados, ejecutar `sudo nginx -t` y aplicar `sudo systemctl daemon-reload` si cambió la unidad. Revalidar permisos y HTTPS. En caso de cambios de esquema incompatibles, restaurar el respaldo verificado en una base y una ubicación de adjuntos nuevas en un entorno aislado. Comparar datos y funcionamiento antes de apuntar el servicio al conjunto restaurado. Conservar la base que recibió escrituras, registrar las operaciones posteriores al respaldo y reconciliarlas con el responsable. [Recuperación detallada](OPERACION_SGR.md#recuperación)
+
+Para el ensayo de restauración con esquema incompatible, el DBA debe preparar una base vacía distinta de la activa y las cuentas necesarias. Desde el entorno aislado con clave privada, apuntar a una copia accesible del archivo cifrado y su suma.
+
+```bash
+umask 077
+install -d -m 0700 "$SGR_RESTORE_ROOT"
+python3.11 deploy/respaldo_sgr.py verificar "$SGR_PAQUETE" --recuperar "$SGR_RESTORE_ROOT/verificado"
+mariadb --defaults-extra-file="$SGR_RESTORE_OPTIONS" "$SGR_DB_NUEVA" \
+  < "$SGR_RESTORE_ROOT/verificado/mariadb.sql"
+install -d -m 0700 "$SGR_RESTORE_ROOT/archivos"
+tar -xzf "$SGR_RESTORE_ROOT/verificado/media.tar.gz" -C "$SGR_RESTORE_ROOT/archivos"
+```
+
+Usar la base nueva y el árbol `archivos/media` únicamente en la instalación aislada. Recuperar selectivamente los valores necesarios de `verificado/configuracion.env` y conservar las credenciales del destino de ensayo. Confirmar inventario, migraciones, adjuntos y cálculo antes de autorizar el cambio de servicio.

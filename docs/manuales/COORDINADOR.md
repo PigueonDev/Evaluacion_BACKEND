@@ -15,3 +15,9 @@
 4. Usa el mantenedor de metas para los casos individuales que requieren ajustar un objetivo existente o una ausencia. Revisa el total de pesos vigentes después de incorporar metas personales.
 
 [Operación, respaldo y recuperación](../OPERACION_SGR.md)
+
+## Aceptación y paso a operación
+
+Registrar el SHA revisado, los resultados del protocolo y las decisiones pendientes sobre ponderadores o reclamos. Confirmar que un respaldo se pueda verificar y recuperar antes de solicitar la actualización. Los Excel y PDF del cierre se conservan según la política documental y las evidencias se comparten solo por canales autorizados.
+
+[Protocolo municipal](../ACEPTACION_MUNICIPAL.md) · [Actualización de EC2](../DESPLIEGUE_EC2.md)

@@ -1,3 +1,6 @@
+from secrets import token_urlsafe
+from unittest.mock import patch
+
 from io import StringIO
 
 from institucional.models import Territorio
@@ -91,9 +94,10 @@ class UsuarioCargoMatrizTest(TestCase):
 
 class DatosDemoMatrizTest(TestCase):
 	def test_cuentas_por_cargo_e_idempotencia(self):
-		call_command("cargar_datos_demo", stdout=StringIO())
-		actividades = Actividad.objects.count()
-		call_command("cargar_datos_demo", stdout=StringIO())
+		with self.settings(DEBUG=True), patch.dict("os.environ", {"SGR_DEMO_PASSWORD": token_urlsafe(24)}):
+			call_command("cargar_datos_demo", stdout=StringIO())
+			actividades = Actividad.objects.count()
+			call_command("cargar_datos_demo", stdout=StringIO())
 		self.assertEqual(Actividad.objects.count(), actividades)
 		self.assertEqual(Periodo.objects.filter(estado="abierto").count(), 1)
 		for username, _, grupo, _, _, cargo, codigo_area, _ in CUENTAS_DEMO:

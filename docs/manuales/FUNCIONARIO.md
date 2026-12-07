@@ -13,3 +13,9 @@
 - En el detalle y la tabla semanal puedes ver el motivo por el que un registro aún no suma. Las actividades pendientes, rechazadas y las aprobadas sin los requisitos respectivos carecen de puntaje oficial.
 - Abre **Informes de desempeño** para elegir un trimestre, comparar con un trimestre anterior y descargar tu informe Excel o PDF. La variación se expresa en puntos porcentuales. Un trimestre sin metas se identifica como tal.
 - En **Notificaciones internas** verás tus actividades pendientes y las alertas vigentes de tu cumplimiento. Naranjo y rojo se calculan según el objetivo al día del período.
+
+## Validación final y soporte
+
+Para distinguir una actividad de un archivo pendiente, consulta el estado de la actividad y el de su fotografía por separado. Si el archivo Excel parece detenido, revisa el estado en Descargas y abre el archivo guardado. Si persiste, informa trimestre, formato y hora a Coordinación. Evita enviar datos de terceros o contraseñas en la incidencia.
+
+[Demostración municipal](../DEMOSTRACION.md) · [Pruebas de aceptación](../ACEPTACION_MUNICIPAL.md)

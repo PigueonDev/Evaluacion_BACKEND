@@ -1,0 +1,10 @@
+Archivos de texto revisados en el árbol de trabajo: 258
+Blobs de texto revisados en el historial alcanzable desde referencias locales y de seguimiento remoto: 675
+claves privadas PEM: árbol=0, historial=0
+identificadores AWS: árbol=0, historial=0
+tokens GitHub: árbol=0, historial=0
+tokens Slack: árbol=0, historial=0
+URL de BD con usuario y clave: árbol=0, historial=0
+clave demo histórica: árbol=0, historial=39
+Libros en el árbol candidato: 0
+Padrones JJVV en objetos históricos: 1

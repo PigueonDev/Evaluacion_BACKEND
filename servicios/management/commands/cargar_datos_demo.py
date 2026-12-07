@@ -1,10 +1,12 @@
 import json
+import os
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
 from django.utils import timezone
 
@@ -18,7 +20,6 @@ from servicios.models import Actividad, Caso, Compromiso, Gestion, ItemMedicion,
 
 from .cargar_matriz import cargar_matriz
 
-CLAVE_DEMO = "Serena-demo-2026"
 PERIODO_DEMO_ANTERIOR = "Período demostración 2026"
 CARGOS_DEMO_ANTERIORES = ("Gestor territorial", "Delegado territorial", "Consulta operativa", "Administración municipal")
 ACCION_DEMO = "Registro de demostración de la matriz SGR"
@@ -42,6 +43,11 @@ class Command(BaseCommand):
     help = "Carga datos ficticios iniciales para demostrar el SGR."
 
     def handle(self, *args, **options):
+        if not settings.DEBUG:
+            raise CommandError("La carga de demostración requiere DEBUG=True en un entorno aislado.")
+        clave = os.getenv("SGR_DEMO_PASSWORD", "")
+        if len(clave) < 16:
+            raise CommandError("Define una clave de demostración de al menos 16 caracteres en SGR_DEMO_PASSWORD.")
         asegurar_grupos()
         base_dir = Path(__file__).resolve().parents[3]
         institucion_path = base_dir / "institucional" / "data" / "institucion.json"
@@ -92,7 +98,7 @@ class Command(BaseCommand):
                     "enfoque": enfoque,
                     "direccion": "Dirección ficticia para demostración",
                     "telefono": "+56 51 200 0000",
-                    "correo": f"{slug.replace('-', '')}@demo.laserena.cl",
+                    "correo": f"{slug.replace('-', '')}@example.invalid",
                     "responsable": "Responsable de demostración",
                 },
             )
@@ -118,7 +124,7 @@ class Command(BaseCommand):
         hoy = timezone.localdate()
         equipo = {}
         for username, nombre, grupo, identificador, nombre_completo, cargo, codigo_area, _ in CUENTAS_DEMO:
-            usuario = _usuario_demo(username, nombre, "Demostración", grupo)
+            usuario = _usuario_demo(username, nombre, "Demostración", grupo, clave)
             funcionario, _ = Funcionario.objects.update_or_create(
                 identificador=identificador,
                 defaults={
@@ -196,7 +202,7 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(
             f"Datos demo SGR cargados en {periodo.nombre}. Cuentas: "
             + ", ".join(f"{c[0]} ({c[5]})" for c in CUENTAS_DEMO)
-            + f". Clave: {CLAVE_DEMO}."
+            + "."
         ))
 
 
@@ -270,17 +276,17 @@ def _reconocimientos_demo(equipo, periodo, hoy, usuario):
         )
 
 
-def _usuario_demo(username, nombre, apellido, grupo):
+def _usuario_demo(username, nombre, apellido, grupo, clave):
     usuario, _ = get_user_model().objects.get_or_create(
         username=username,
-        defaults={"email": f"{username}@ejemplo.cl", "first_name": nombre, "last_name": apellido},
+        defaults={"email": f"{username}@example.invalid", "first_name": nombre, "last_name": apellido},
     )
     usuario.first_name = nombre
     usuario.last_name = apellido
-    usuario.email = usuario.email or f"{username}@ejemplo.cl"
+    usuario.email = usuario.email or f"{username}@example.invalid"
     usuario.is_staff = False
     usuario.is_superuser = False
-    usuario.set_password(CLAVE_DEMO)
+    usuario.set_password(clave)
     usuario.save()
     asignar_grupo(usuario, grupo)
     return usuario

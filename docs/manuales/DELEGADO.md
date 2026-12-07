@@ -13,3 +13,9 @@
 - Usa **Informes de desempeño** para filtrar por miembro del equipo, cargo y trimestre. Añade un trimestre anterior para comparar. Excel sirve para revisar valores y PDF para conservar una copia de lectura.
 - En **Informe de cierre trimestral** elige un trimestre cerrado y terminado. Revisa los conteos, las metas y el semáforo al corte. El informe usa las fichas vigentes y los datos disponibles al generarlo.
 - Informa a Coordinación de pesos incompletos, personal sin metas, actividades de otra semana o configuraciones que requieran revisión.
+
+## Validación final y soporte
+
+Después de aprobar, comprueba el estado de la actividad y el cumplimiento del equipo. Si una actividad aprobada carece de puntaje, revisa su motivo en el detalle antes de solicitar un ajuste. Una foto ajena debe permanecer inaccesible. Si falla una propia, informa a soporte la fecha y código del registro sin adjuntar fotografías de personas en canales externos.
+
+[Demostración municipal](../DEMOSTRACION.md) · [Pruebas de aceptación](../ACEPTACION_MUNICIPAL.md)

@@ -214,3 +214,25 @@ Se contrastaron las seis observaciones comunicadas de la planilla original con e
 - `manage.py check` aprobó y `makemigrations --check --dry-run` no detectó diferencias. Queda pendiente aceptación en EC2 y cotejo del alcance del descuento y el ajuste de emergencia con la fuente municipal.
 
 [Conciliación matemática](docs/CONCILIACION_MATEMATICA_SCRUM_70.md) · [Capturas y ejecuciones](evidencias/scrum-70/README.md)
+
+## Etapa 6 · Candidata de entrega · 7 de diciembre de 2026
+
+Base `141cf31`. La candidata queda identificada por la etiqueta anotada `sgr-rc-etapa6`. El PR #15 registra su SHA completo. La aceptación municipal queda pendiente. Esta etapa no cambia las reglas de puntuación, los pesos ni el esquema de base.
+
+- Se sustituyó el README académico por una guía profesional. Se consolidaron las seis etapas, la matriz de trazabilidad, los manuales por perfil, el protocolo de aceptación, el guion y cuatro diagramas que se renderizaron en Chromium.
+- Se retiró el padrón JJVV del árbol candidato. El importador sigue disponible para archivos autorizados por ruta. Se reemplazó la semilla de autoridades por fichas sintéticas. El padrón histórico sigue presente en objetos de Git y queda pendiente una decisión municipal sobre su historial.
+- Se eliminó la contraseña fija demo del cargador y de Swagger. El comando requiere DEBUG habilitado y una clave definida por el operador. No imprime la clave. Antes de habilitar un servicio existente, revisar las cuentas demo creadas con versiones anteriores.
+- La revisión de archivos de texto y del historial alcanzable no detectó coincidencias de claves privadas PEM, identificadores AWS, tokens GitHub o Slack ni URLs de BD con credenciales en los patrones inspeccionados. La revisión no abarcó la instancia ni todos los binarios. Las decisiones sobre datos y exposición histórica se registran por separado.
+- Se documentó la actualización manual de `/var/www/negocio`, la conservación de `MEDIA_X_ACCEL=false`, el respaldo cifrado, el temporizador de respaldos y el rollback de código o recuperación en una base separada. Los bloques Bash pasaron validación sintáctica. La operación en EC2 queda pendiente.
+
+| Ejecución final | Resultado |
+| --- | --- |
+| SQLite | 219 aprobadas y una omitida por requerir bloqueo de fila. |
+| MariaDB 11.4.14 | 220 aprobadas. |
+| Chromium 156 | Cinco pruebas de interfaz aprobadas por motor, incluidos los 22 subcasos de etapa 3 y las regresiones SCRUM-68, SCRUM-69 y SCRUM-70. |
+| Migraciones históricas | Un ensayo explícito de migración y reversión aprobado por motor. |
+| Comprobaciones Django | `manage.py check` aprobado. `makemigrations --check --dry-run` sin diferencias. |
+
+**Pendientes de aceptación:** ratificar 85 % en Planificación y Gestión, el descuento de 20 frente a 30 puntos, las reglas de ingreso tardío y los ajustes de emergencia y Tubo. Validar el comportamiento de descarga observado en EC2, la accesibilidad manual y la recuperación integral bajo las condiciones de la municipalidad. Los informes históricos siguen usando la ficha vigente.
+
+[Entrega técnica](docs/ENTREGA_TECNICA.md) · [Aceptación municipal](docs/ACEPTACION_MUNICIPAL.md) · [Revisión de exposición](docs/REVISION_REPOSITORIO.md) · [Resultados finales](evidencias/etapa6/README.md)
