@@ -4,6 +4,7 @@ Las columnas dependen del perfil: el perfil Usuario no recibe los datos sensible
 """
 
 import logging
+from decimal import Decimal, ROUND_HALF_UP
 from io import BytesIO
 from xml.sax.saxutils import escape
 
@@ -107,6 +108,12 @@ def _filas(queryset, columnas):
     return [[obtener(obj) for _, obtener, _, _ in columnas] for obj in queryset[:MAXIMO_FILAS]]
 
 
+def _valor_informe(valor):
+    if isinstance(valor, Decimal):
+        return valor.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return valor
+
+
 def _nombre_archivo(recurso, extension):
     return f"sgr_{recurso}_{timezone.localdate():%Y-%m-%d}.{extension}"
 
@@ -140,11 +147,11 @@ def generar_excel(recurso, queryset, completo, usuario, detalle=""):
         ws.column_dimensions[get_column_letter(indice)].width = ancho
 
     for fila in _filas(queryset, columnas):
-        ws.append(fila if recurso in ("desempeno", "cierre_trimestral") else [str(valor or "") for valor in fila])
+        ws.append([_valor_informe(valor) for valor in fila] if recurso in ("desempeno", "cierre_trimestral") else [str(valor or "") for valor in fila])
         for celda in ws[ws.max_row]:
             if isinstance(celda.value, str):
                 celda.data_type = "s"
-            elif isinstance(celda.value, float):
+            elif isinstance(celda.value, (float, Decimal)):
                 celda.number_format = "0.00"
             celda.alignment = Alignment(vertical="top", wrap_text=True)
             celda.border = borde
@@ -236,7 +243,7 @@ def generar_pdf(recurso, queryset, completo, usuario, detalle=""):
 
     filas = _filas(queryset, columnas)
     datos = [[Paragraph(nombre, estilo_encabezado) for nombre, _, _, _ in columnas]]
-    datos += [[Paragraph(escape(f"{valor:.2f}" if isinstance(valor, float) else str(valor if valor is not None else "")), estilo_celda) for valor in fila] for fila in filas]
+    datos += [[Paragraph(escape(str(_valor_informe(valor) if valor is not None else "")), estilo_celda) for valor in fila] for fila in filas]
     if not filas:
         datos.append([Paragraph("Sin registros para los filtros indicados.", estilo_celda)] + [""] * (len(columnas) - 1))
 

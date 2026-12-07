@@ -61,7 +61,7 @@ def filas_informe(funcionarios, periodo, anterior, hoy):
                     anterior=anterior.nombre if anterior else "",
                     total_anterior=previo["total"] if previo and previo["filas"] else None)
         actual, previo = fila["total_informe"], fila["total_anterior"]
-        fila["diferencia"] = round(actual - previo, 2) if actual is not None and previo is not None else None
+        fila["diferencia"] = actual - previo if actual is not None and previo is not None else None
         yield fila
 
 

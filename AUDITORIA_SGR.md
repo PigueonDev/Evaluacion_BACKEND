@@ -200,3 +200,17 @@ La transcripción para **Profesional de Planificación y Gestión (PYG)** regist
 - Chromium aprobó el flujo de etapa 4 y la regresión de SCRUM-68 y SCRUM-69 en ambos motores. Las pruebas de aceptación municipal y en EC2 quedan pendientes.
 
 [Evidencias de etapa 4](evidencias/etapa4/README.md) · [Manual del funcionario](docs/manuales/FUNCIONARIO.md) · [Manual del delegado](docs/manuales/DELEGADO.md) · [Manual del coordinador](docs/manuales/COORDINADOR.md) · [Respaldo y recuperación](docs/OPERACION_SGR.md#respaldo-cifrado-de-etapa-4)
+
+## SCRUM-70 · Validación matemática y estabilización · 7 de diciembre de 2026
+
+Se contrastaron las seis observaciones comunicadas de la planilla original con el motor y con resultados sintéticos calculados por separado. El libro no se incluyó en el repositorio.
+
+- Se conservó el **85 %** de Planificación y Gestión y el descuento de reclamos configurable con 20 puntos predeterminados. El valor de −30 % queda sujeto a ratificación municipal. El 125 % bruto del Tubo se limita a 120 % antes de ponderar.
+- Las operaciones de cálculo y comparación del semáforo usan decimales. Paneles, informes y exportaciones muestran el mismo resultado oficial. El caso sintético obtiene 92,00 % en Planificación, 77,00 % en Apoyo incluyendo emergencia y 84,50 % de promedio. DISERCO separa 38 puntos de gestión de 18 de cumplimiento tras un reclamo.
+- Coordinación recibe avisos de ítems esperados ausentes, ausencia de metas y sumas de ponderadores diferentes de 100 %. Se comprobó que la alerta de 85 % no modifica el cálculo y que una ficha sin metas no aporta al promedio.
+- Se corrigió el alcance territorial para fichas de operación ausentes o inactivas. Las regresiones verifican filtros de informes y Excel, acceso cruzado, altas protegidas, CSRF y el flujo privado de evidencias.
+- Suite SQLite con 219 casos: **218 aprobados y 1 omitido** por bloqueo de fila. MariaDB 11.4.14: **219 aprobados**. La ejecución dirigida posterior aprobó **11 pruebas en cada motor** y verificó además empates en el redondeo de Tubo y ausencias.
+- Chromium ejecutó **cinco flujos de regresión por motor**, incluidos los 22 casos del protocolo propuesto, las evidencias de SCRUM-68/69 y el flujo de etapa 4. El caso nuevo comprobó el valor en tres perfiles, leyó el Excel y extrajo del PDF 92,00 % y 85,00 %.
+- `manage.py check` aprobó y `makemigrations --check --dry-run` no detectó diferencias. Queda pendiente aceptación en EC2 y cotejo del alcance del descuento y el ajuste de emergencia con la fuente municipal.
+
+[Conciliación matemática](docs/CONCILIACION_MATEMATICA_SCRUM_70.md) · [Capturas y ejecuciones](evidencias/scrum-70/README.md)

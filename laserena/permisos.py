@@ -258,12 +258,31 @@ def perfil_de_ambito(user):
     return perfil
 
 
+def tiene_ambito_operativo(user):
+    if es_administrador(user):
+        return True
+    perfil = perfil_funcionario(user)
+    return bool(es_personal(user) and perfil and perfil.activo)
+
+
+def exigir_ambito_operativo(view):
+    """Guardia para altas territoriales, después del control de rol o permiso."""
+    @wraps(view)
+    def _wrapped(request, *args, **kwargs):
+        if not tiene_ambito_operativo(request.user):
+            return _denegado(request)
+        return view(request, *args, **kwargs)
+
+    return _wrapped
+
+
 def acotar_ambito(queryset, user, campo):
-    """Limita la consulta a la delegación del funcionario. El Administrador ve todo el municipio."""
-    perfil = perfil_de_ambito(user)
-    if perfil is None:
+    """Limita los datos territoriales al ámbito de una ficha activa o de Coordinación."""
+    if es_administrador(user):
         return queryset
-    return queryset.filter(**{campo: perfil.delegacion_id})
+    if not tiene_ambito_operativo(user):
+        return queryset.none()
+    return queryset.filter(**{campo: perfil_funcionario(user).delegacion_id})
 
 
 # --- 6. API (Django REST Framework y SimpleJWT) --------------------------------------------
@@ -313,7 +332,7 @@ def permiso_modelo(recurso, acciones=None):
 
         def has_permission(self, request, view):
             accion = mapa.get(request.method)
-            if accion is None or not es_personal(request.user):
+            if accion is None or not tiene_ambito_operativo(request.user):
                 return False
             return request.user.has_perm(codigo_permiso(recurso, accion))
 

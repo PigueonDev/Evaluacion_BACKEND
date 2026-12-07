@@ -1,0 +1,31 @@
+Resultados de laboratorio con datos sintéticos
+
+Suite completa SQLite
+Ran 219 tests in 138.880s
+OK (skipped=1)
+System check identified no issues (0 silenced).
+
+Suite completa MariaDB
+Ran 219 tests in 170.763s
+OK
+System check identified no issues (0 silenced).
+
+Pruebas dirigidas SQLite
+Ran 11 tests in 0.617s
+OK
+System check identified no issues (0 silenced).
+
+Pruebas dirigidas MariaDB
+Ran 11 tests in 0.598s
+OK
+System check identified no issues (0 silenced).
+
+Chromium con SQLite
+Ran 5 tests in 116.568s
+OK
+System check identified no issues (0 silenced).
+
+Chromium con MariaDB
+Ran 5 tests in 121.905s
+OK
+System check identified no issues (0 silenced).

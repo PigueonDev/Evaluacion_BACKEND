@@ -14,6 +14,7 @@ from institucional.models import Cargo, Delegacion, Funcionario
 from laserena.filtros import parametro_permitido, texto_busqueda
 from laserena.permisos import (
     acotar_ambito,
+    exigir_ambito_operativo,
     con_permiso,
     es_administrador,
     perfil_de_ambito,
@@ -218,6 +219,7 @@ def actividades(request):
 
 
 @solo_administrativo
+@exigir_ambito_operativo
 def actividad_nueva(request):
     perfil = perfil_funcionario(request.user)
     if request.method == "POST":
@@ -471,6 +473,7 @@ def casos(request):
 
 
 @solo_administrativo
+@exigir_ambito_operativo
 def caso_nuevo(request):
     delegacion = _delegacion_usuario(request.user)
     if request.method == "POST":
@@ -665,6 +668,7 @@ def _publicar_compromiso(form, usuario):
 
 
 @solo_administrativo
+@exigir_ambito_operativo
 def compromiso_nuevo(request):
     delegacion = _delegacion_usuario(request.user)
     if request.method == "POST":

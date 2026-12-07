@@ -193,7 +193,7 @@ def _usuarios_visibles(user):
     if es_administrador(user):
         return usuarios
     perfil = perfil_de_ambito(user)
-    if perfil is None:
+    if perfil is None or not perfil.activo:
         return usuarios.none()
     return usuarios.filter(is_active=True, perfil_sgr__activo=True, perfil_sgr__delegacion=perfil.delegacion)
 
@@ -466,8 +466,6 @@ def actividades_lista(request):
     contexto = {"request": request}
     if not es_administrador(request.user):
         perfil = perfil_funcionario(request.user)
-        if perfil is None:
-            return Response(cuerpo_error(400, "Tu cuenta no tiene ficha de funcionario: no puede registrar actividades."), status=status.HTTP_400_BAD_REQUEST)
         contexto["funcionario"] = perfil
     serializer = ActividadEntradaSerializer(data=request.data, context=contexto)
     serializer.is_valid(raise_exception=True)

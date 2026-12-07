@@ -78,7 +78,7 @@ class FlujoUrgenteTest(StaticLiveServerTestCase):
             actividad = Actividad.objects.get(descripcion="Actividad operativa QA")
             inicial = pagina("operador-qa", "/panel/")
             expect(inicial.get_by_text("1 / 7", exact=True)).to_be_visible()
-            expect(inicial.locator(".kpi-verde strong")).to_contain_text("0,0 %")
+            expect(inicial.locator(".kpi-verde strong")).to_contain_text("0,00 %")
             self.captura(inicial, "01-registro-sin-puntaje")
 
             operador.get_by_role("button", name="Marcar realizada").click()
@@ -107,8 +107,8 @@ class FlujoUrgenteTest(StaticLiveServerTestCase):
             supervisor = pagina("supervisor-qa", "/panel/")
             coordinador = pagina("admin-qa", "/administracion/")
             selector = f'#indicadores-equipo [data-funcionario="{self.titular.pk}"]'
-            expect(supervisor.locator(selector)).to_contain_text("0,0 %")
-            expect(coordinador.locator(selector)).to_contain_text("0,0 %")
+            expect(supervisor.locator(selector)).to_contain_text("0,00 %")
+            expect(coordinador.locator(selector)).to_contain_text("0,00 %")
 
             delegado.goto(self.url("servicios:aprobaciones"))
             aprobar = delegado.get_by_role("button", name="Aprobar", exact=True)
@@ -131,7 +131,7 @@ class FlujoUrgenteTest(StaticLiveServerTestCase):
                 (3, inicial, ".kpi-verde strong"), (4, supervisor, selector), (5, coordinador, selector),
             ):
                 pantalla.clock.fast_forward(60001)
-                expect(pantalla.locator(indicador)).to_contain_text("50,0 %")
+                expect(pantalla.locator(indicador)).to_contain_text("50,00 %")
                 self.captura(pantalla, f"0{numero}-cumplimiento")
 
             datos = dict(funcionario=self.titular, periodo=self.periodo, item=self.item, fecha=actividad.fecha,

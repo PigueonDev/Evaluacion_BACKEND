@@ -1,6 +1,7 @@
 import re
 import uuid
 from datetime import datetime
+from decimal import Decimal, ROUND_HALF_EVEN
 
 from django.db import models
 from django.db.models import Count, Q
@@ -148,14 +149,20 @@ class Periodo(models.Model):
 
 	def avance_esperado(self, fecha=None):
 		"""Porcentaje del período transcurrido: el «objetivo al día de hoy» de la hoja SEMAFORO."""
+		return float(self.avance_esperado_decimal(fecha))
+
+	def avance_esperado_decimal(self, fecha=None):
 		total = self.dias_totales
-		return self.dias_transcurridos(fecha) / total * 100 if total else 0
+		return Decimal(self.dias_transcurridos(fecha) * 100) / total if total else Decimal(0)
 
 	def semaforo(self, cumplimiento, fecha=None):
-		esperado = self.avance_esperado(fecha)
+		cumplimiento = Decimal(str(cumplimiento))
+		dias, total = self.dias_transcurridos(fecha), self.dias_totales
+		esperado = Decimal(dias * 100) / total if total else Decimal(0)
+		umbral = dias * Decimal(str(self.umbral_ambar)) / total if total else Decimal(0)
 		if cumplimiento >= esperado:
 			return "verde"
-		if cumplimiento >= esperado * float(self.umbral_ambar) / 100:
+		if cumplimiento >= umbral:
 			return "ambar"
 		return "rojo"
 
@@ -239,7 +246,10 @@ class Meta(models.Model):
 		if self.item.tipo_medicion == "tasa_tubo":
 			compromisos = self.compromisos_del_periodo()
 			conteos = compromisos.aggregate(total=Count("pk"), realizados=Count("pk", filter=Q(estado="realizado")))
-			return round(conteos["realizados"] * 100 / conteos["total"], 2) if conteos["total"] else 0
+			if not conteos["total"]:
+				return Decimal(0)
+			tasa = Decimal(conteos["realizados"] * 100) / conteos["total"]
+			return tasa.quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
 		actividades = Actividad.objects.puntuables().filter(periodo=self.periodo, item=self.item)
 		return self._filtrar_responsable(actividades, "funcionario").count()
 
@@ -248,27 +258,28 @@ class Meta(models.Model):
 		return self.calcular_cumplimiento()
 
 	def calcular_cumplimiento(self, avance=None):
+		return float(self.cumplimiento_decimal(avance))
+
+	def cumplimiento_decimal(self, avance=None):
 		tipo = self.item.tipo_medicion
 		if tipo == "sin_puntaje":
-			return 0
-		avance = self.avance_aprobado if avance is None else avance
-		tope = min(TOPE_ITEM, max(0, float(self.periodo.tope_item)))
+			return Decimal(0)
+		avance = Decimal(str(self.avance_aprobado if avance is None else avance))
+		tope = min(Decimal(TOPE_ITEM), max(Decimal(0), Decimal(str(self.periodo.tope_item))))
+		objetivo = Decimal(str(self.objetivo))
 		if tipo == "emergencia":
 			if avance:
-				return min(100, tope)
-			# Una ausencia baja el objetivo bajo 1: la fracción no exigida queda cubierta.
-			exigencia = float(self.objetivo)
-			if exigencia < 1:
-				return min(tope, (1 - exigencia) * 100)
-			return 0
-		return min((avance / float(self.objetivo)) * 100, tope)
+				return min(Decimal(100), tope)
+			# Una ausencia reduce el objetivo y cubre la fracción no exigida.
+			return min(tope, max(Decimal(0), (1 - objetivo) * 100))
+		return min(avance * 100 / objetivo, tope)
 
 	@property
 	def resultado_ponderado(self):
-		return float(self.ponderador) * self.cumplimiento / 100
+		return float(Decimal(str(self.ponderador)) * self.cumplimiento_decimal() / 100)
 
 	def semaforo(self, fecha=None):
-		return self.periodo.semaforo(self.cumplimiento, fecha)
+		return self.periodo.semaforo(self.cumplimiento_decimal(), fecha)
 
 
 CAMPOS_TEMPORALES_INMUTABLES = ("fecha", "periodo_id", "creada_en", "motivo_ingreso_tardio")
