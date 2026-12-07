@@ -416,6 +416,9 @@ class Actividad(models.Model):
 			errores["item"] = "El ítem de medición no está vigente."
 		if self.compromiso_id and self.funcionario_id and self.compromiso.delegacion_id != self.funcionario.delegacion_id:
 			errores["compromiso"] = "El compromiso debe pertenecer a la misma delegación."
+		elif self.compromiso_id and not self.compromiso.abierto:
+			if not self.pk or not Actividad.objects.filter(pk=self.pk, compromiso_id=self.compromiso_id).exists():
+				errores["compromiso"] = "Selecciona un compromiso abierto y activo."
 		nombre = (self.solicitante or "").strip()
 		if self.compromiso_id:
 			del_tubo = (self.compromiso.solicitante or "").strip()
@@ -876,10 +879,20 @@ class Validacion(models.Model):
 		verbose_name_plural = "validaciones"
 
 
+def normalizar_solicitante_tubo(nombre):
+	return " ".join((nombre or "").split()).casefold()
+
+
+class CompromisoQuerySet(models.QuerySet):
+	def abiertos(self):
+		return self.filter(activo=True, estado__in=self.model.ESTADOS_ABIERTOS)
+
+
 class Compromiso(models.Model):
 	"""Ingreso al tubo de trabajo de la delegación."""
 
 	ESTADOS = [("ingresado", "Ingresado"), ("pendiente", "Pendiente"), ("proceso", "En proceso"), ("realizado", "Realizado")]
+	ESTADOS_ABIERTOS = ("ingresado", "pendiente", "proceso")
 	AMBITOS = [("interno", "Interno (INT)"), ("externo", "Externo (EXT)")]
 	codigo = models.CharField("código", max_length=20, unique=True, null=True, blank=True, editable=False)
 	delegacion = models.ForeignKey("institucional.Delegacion", on_delete=models.PROTECT, related_name="compromisos")
@@ -901,10 +914,16 @@ class Compromiso(models.Model):
 	activo = models.BooleanField(default=True)
 	creado_en = models.DateTimeField(auto_now_add=True)
 
+	objects = CompromisoQuerySet.as_manager()
+
 	class Meta:
 		verbose_name = "compromiso"
 		verbose_name_plural = "compromisos"
 		ordering = ["fecha_comprometida", "creado_en"]
+
+	@property
+	def abierto(self):
+		return self.activo and self.estado in self.ESTADOS_ABIERTOS
 
 	@property
 	def territorio(self):
@@ -941,6 +960,31 @@ class Compromiso(models.Model):
 			)
 		return self
 
+	def _datos_de_solicitud(self):
+		return (
+			self.delegacion_id, self.responsable_id, self.territorio_catalogo_id,
+			self.fecha_solicitud, self.fecha_comprometida, self.ambito, self.area_apoyo_id,
+			normalizar_solicitante_tubo(self.solicitante), normalizar_solicitante_tubo(self.origen),
+			normalizar_solicitante_tubo(self.descripcion), self.rut, self.telefono,
+		)
+
+	def _duplicado_abierto(self):
+		if not (self.abierto and self.delegacion_id and self.responsable_id and self.territorio_catalogo_id
+				and self.fecha_solicitud and self.fecha_comprometida):
+			return False
+		datos = self._datos_de_solicitud()
+		if self.pk:
+			anterior = Compromiso.objects.abiertos().filter(pk=self.pk).first()
+			if anterior and anterior._datos_de_solicitud() == datos:
+				# Los compromisos históricos pueden seguir tramitándose.
+				return False
+		candidatos = Compromiso.objects.abiertos().filter(
+			delegacion_id=self.delegacion_id, responsable_id=self.responsable_id,
+			territorio_catalogo_id=self.territorio_catalogo_id, fecha_solicitud=self.fecha_solicitud,
+			fecha_comprometida=self.fecha_comprometida,
+		).exclude(pk=self.pk)
+		return any(candidato._datos_de_solicitud() == datos for candidato in candidatos)
+
 	def clean(self):
 		from laserena.rut import normalizar_rut
 
@@ -958,6 +1002,10 @@ class Compromiso(models.Model):
 			errores["solicitante"] = "Indica el nombre del solicitante."
 		if errores:
 			raise ValidationError(errores)
+
+	def validar_solicitud_abierta_unica(self):
+		if self._duplicado_abierto():
+			raise ValidationError("Ya existe un compromiso abierto con los mismos datos de solicitud.")
 
 	def save(self, *args, **kwargs):
 		self.solicitante = (self.solicitante or "").strip()

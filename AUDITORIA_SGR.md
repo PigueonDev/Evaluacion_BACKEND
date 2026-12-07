@@ -236,3 +236,13 @@ Base `141cf31`. La candidata queda identificada por la etiqueta anotada `sgr-rc-
 **Pendientes de aceptación:** ratificar 85 % en Planificación y Gestión, el descuento de 20 frente a 30 puntos, las reglas de ingreso tardío y los ajustes de emergencia y Tubo. Validar el comportamiento de descarga observado en EC2, la accesibilidad manual y la recuperación integral bajo las condiciones de la municipalidad. Los informes históricos siguen usando la ficha vigente.
 
 [Entrega técnica](docs/ENTREGA_TECNICA.md) · [Aceptación municipal](docs/ACEPTACION_MUNICIPAL.md) · [Revisión de exposición](docs/REVISION_REPOSITORIO.md) · [Resultados finales](evidencias/etapa6/README.md)
+
+### Corrección posterior a etapa 6 · Selector Ingreso al tubo
+
+Base `eed293e`. El selector de actividad renderizaba todas las filas marcadas activas con una etiqueta de solicitante y fecha. El cargador demo reprodujo diez filas válidas para dos responsables y cinco etiquetas distintas en una delegación. La base EC2 queda pendiente de revisión. La guía incluye una consulta de conteos que distingue etiquetas repetidas de copias con los mismos datos.
+
+Se conserva una opción por delegación, solicitante normalizado y fecha comprometida. Las altas excluyen realizados y desactivados, la edición conserva el vínculo existente y la agenda mantiene todas sus filas e historial. Las altas, ediciones y reactivaciones de compromisos validan copias abiertas idénticas después de resolver su territorio; grupos con trabajos distintos conservan sus registros. La API y la transacción rechazan nuevos vínculos no elegibles.
+
+[Corrección, inventario y despliegue en EC2](docs/CORRECCION_SELECTOR_TUBO.md)
+
+Regresión de la corrección: SQLite, **224 aprobadas y una omitida** por requerir bloqueo de fila. MariaDB, **225 aprobadas**. La suite incorpora cinco casos del selector, incluida la reproducción del demo y la validación de solicitudes en el formulario web. `manage.py check` aprobó y `makemigrations --check --dry-run` no detectó cambios.

@@ -347,7 +347,7 @@ class ActividadEdicionSerializer(serializers.ModelSerializer):
     periodo = serializers.PrimaryKeyRelatedField(queryset=Periodo.objects.filter(estado="abierto"))
     item = serializers.PrimaryKeyRelatedField(queryset=ItemMedicion.objects.filter(activo=True).exclude(tipo_medicion="tasa_tubo"))
     servicio = serializers.PrimaryKeyRelatedField(queryset=Servicio.objects.filter(activo=True), required=False, allow_null=True)
-    compromiso = serializers.PrimaryKeyRelatedField(queryset=Compromiso.objects.filter(activo=True), required=False, allow_null=True, help_text="Ingreso al tubo de la misma delegación.")
+    compromiso = serializers.PrimaryKeyRelatedField(queryset=Compromiso.objects.abiertos(), required=False, allow_null=True, help_text="Ingreso al tubo abierto de la misma delegación.")
     derivado_a = serializers.PrimaryKeyRelatedField(queryset=UnidadMunicipal.objects.filter(activa=True), required=False, allow_null=True)
     fecha = serializers.DateField(help_text="Día hábil de la semana en curso; no se aceptan fechas futuras.")
 
@@ -363,6 +363,13 @@ class ActividadEdicionSerializer(serializers.ModelSerializer):
             "contacto": {"required": False, "help_text": "Dato sensible: solo lo ve el perfil Administrador."},
             "telefono": {"required": False, "help_text": "Dato sensible: 8 a 15 dígitos. Solo lo ve el perfil Administrador."},
         }
+
+    def get_fields(self):
+        campos = super().get_fields()
+        if self.instance is not None and self.instance.compromiso_id:
+            disponibles = campos["compromiso"].queryset
+            campos["compromiso"].queryset = disponibles | Compromiso.objects.filter(pk=self.instance.compromiso_id)
+        return campos
 
     def to_internal_value(self, data):
         campos_servidor = ("creada_en", "revisada_en", "aprobada_en")

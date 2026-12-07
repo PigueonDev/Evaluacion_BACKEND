@@ -655,7 +655,9 @@ def _publicar_compromiso(form, usuario):
     compromiso = form.save(commit=False)
     compromiso.estado = "ingresado"
     compromiso.activo = True
+    Delegacion.objects.select_for_update().get(pk=compromiso.delegacion_id)
     compromiso.full_clean()
+    compromiso.validar_solicitud_abierta_unica()
     compromiso.save()
     HistorialCompromiso.objects.create(
         compromiso=compromiso,
@@ -732,7 +734,9 @@ def compromiso_editar(request, pk):
                 with transaction.atomic():
                     compromiso = form.save(commit=False)
                     compromiso.estado = estado_anterior
+                    Delegacion.objects.select_for_update().get(pk=compromiso.delegacion_id)
                     compromiso.full_clean()
+                    compromiso.validar_solicitud_abierta_unica()
                     compromiso.save()
                     if nuevo_estado != estado_anterior:
                         compromiso.aplicar_estado(nuevo_estado, request.user, observacion)
@@ -762,8 +766,17 @@ def compromiso_desactivar(request, pk):
         return redirect("servicios:compromiso_detalle", pk=compromiso.pk)
     if not _es_propio(request.user, compromiso.responsable_id):
         return render(request, "institucional/denegado.html", status=403)
-    compromiso.activo = not compromiso.activo
-    compromiso.save(update_fields=["activo"])
+    try:
+        with transaction.atomic():
+            Delegacion.objects.select_for_update().get(pk=compromiso.delegacion_id)
+            compromiso.activo = not compromiso.activo
+            if compromiso.activo:
+                compromiso.full_clean()
+                compromiso.validar_solicitud_abierta_unica()
+            compromiso.save(update_fields=["activo"])
+    except ValidationError as error:
+        messages.error(request, " ".join(error.messages))
+        return redirect("servicios:compromiso_detalle", pk=compromiso.pk)
     messages.success(request, "Compromiso desactivado. El historial no se borra." if not compromiso.activo else "Compromiso publicado nuevamente.")
     return redirect("servicios:compromiso_detalle", pk=compromiso.pk)
 

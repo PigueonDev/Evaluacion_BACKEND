@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from institucional.models import Funcionario
 
-from .models import MOTIVO_RECHAZO_MAX, Actividad, Auditoria, Evidencia, Periodo, TareaPreparatoria, Validacion
+from .models import MOTIVO_RECHAZO_MAX, Actividad, Auditoria, Compromiso, Evidencia, Periodo, TareaPreparatoria, Validacion
 from .reglas import validar_cupo_diario, validar_fecha_ingreso, validar_semana_editable
 
 
@@ -26,6 +26,14 @@ def _auditar(usuario, accion, actividad, anterior=None):
 			"tareas": actividad.tareas.count(),
 		},
 	)
+
+
+def _bloquear_nuevo_compromiso(actividad):
+	if actividad.compromiso_id:
+		try:
+			actividad.compromiso = Compromiso.objects.select_for_update().get(pk=actividad.compromiso_id)
+		except Compromiso.DoesNotExist as error:
+			raise ValidationError({"compromiso": "El compromiso ya no está disponible."}) from error
 
 
 @transaction.atomic
@@ -52,6 +60,7 @@ def registrar_actividad(actividad, tareas, funcionario, usuario, hoy=None):
 	actividad.revisada_por = None
 	actividad.revisada_en = None
 	actividad.observacion_revision = ""
+	_bloquear_nuevo_compromiso(actividad)
 	actividad.full_clean()
 	actividad.save()
 	for tarea in tareas:
@@ -85,6 +94,8 @@ def actualizar_actividad(actividad, usuario, hoy=None):
 	actividad.revisada_por_id = anterior.revisada_por_id
 	actividad.revisada_en = anterior.revisada_en
 	actividad.observacion_revision = anterior.observacion_revision
+	if actividad.compromiso_id != anterior.compromiso_id:
+		_bloquear_nuevo_compromiso(actividad)
 	actividad.full_clean()
 	actividad.save()
 	_auditar(usuario, "editar_actividad", actividad, {"fecha": anterior.fecha.isoformat()})

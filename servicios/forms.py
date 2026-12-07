@@ -1,10 +1,11 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 
 from institucional.models import Delegacion, Funcionario, Territorio, UnidadMunicipal
 
 from .matriz import SECTORES_POR_DELEGACION
-from .models import MAXIMO_GESTIONES_POR_CASO, MOTIVO_RECHAZO_MAX, SUBATENCIONES_POR_TIPO, SUBATENCIONES_SOCIALES, TELEFONO_ACTIVIDAD, TIPOS_ATENCION_SOCIAL, Actividad, Caso, Compromiso, Gestion, ItemMedicion, Periodo, Servicio
+from .models import MAXIMO_GESTIONES_POR_CASO, MOTIVO_RECHAZO_MAX, SUBATENCIONES_POR_TIPO, SUBATENCIONES_SOCIALES, TELEFONO_ACTIVIDAD, TIPOS_ATENCION_SOCIAL, Actividad, Caso, Compromiso, Gestion, ItemMedicion, Periodo, Servicio, normalizar_solicitante_tubo
 
 FECHA = {"type": "date", "class": "form-control"}
 
@@ -79,19 +80,41 @@ class ActividadForm(forms.ModelForm):
 		self.fields["solicitante"].required = False
 		self.fields["contacto"].required = False
 		self.fields["telefono"].required = False
-		self.fields["compromiso"].required = False
-		compromisos = Compromiso.objects.filter(activo=True).select_related("delegacion")
-		if funcionario is not None:
-			compromisos = compromisos.filter(delegacion=funcionario.delegacion)
-			self.fields.pop("funcionario")
-		elif self.instance.pk:
+		if titular is not None:
 			self.fields.pop("funcionario")
 		else:
 			self.fields["funcionario"].queryset = Funcionario.objects.filter(activo=True).select_related("delegacion")
 			self.fields["funcionario"].required = True
-		self.fields["compromiso"].queryset = compromisos
+		self._preparar_compromisos(titular, self.instance.compromiso_id if self.instance.pk else None)
 		for campo in self.fields.values():
 			campo.error_messages["required"] = "Este campo es obligatorio."
+
+	def _preparar_compromisos(self, titular, actual_id):
+		disponibles = Compromiso.objects.abiertos()
+		if actual_id:
+			disponibles = Compromiso.objects.filter(Q(pk=actual_id) | Q(pk__in=disponibles.order_by().values("pk")))
+		if titular is not None:
+			disponibles = disponibles.filter(delegacion_id=titular.delegacion_id)
+		else:
+			disponibles = disponibles.filter(delegacion__activa=True)
+		disponibles = disponibles.select_related("delegacion").order_by("fecha_comprometida", "pk")
+		campo = self.fields["compromiso"]
+		campo.required = False
+		campo.queryset = disponibles
+		opciones = {}
+		for compromiso in disponibles:
+			clave = (compromiso.delegacion_id, normalizar_solicitante_tubo(compromiso.solicitante), compromiso.fecha_comprometida)
+			if clave not in opciones or compromiso.pk == actual_id:
+				opciones[clave] = compromiso
+		choices = [("", "Sin ingreso al tubo")]
+		for compromiso in opciones.values():
+			etiqueta = str(compromiso)
+			if titular is None:
+				etiqueta = f"{etiqueta} · {compromiso.delegacion.nombre}"
+			if compromiso.pk == actual_id and not compromiso.abierto:
+				etiqueta = f"{etiqueta} · Vínculo actual ({compromiso.get_estado_display() if compromiso.activo else 'Desactivado'})"
+			choices.append((compromiso.pk, etiqueta))
+		campo.choices = choices
 
 	def clean_telefono(self):
 		telefono = (self.cleaned_data.get("telefono") or "").strip()
