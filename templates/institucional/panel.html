@@ -7,6 +7,12 @@
 {% include "includes/cabecera.html" with antetitulo="Perfil Administrador · Coordinación" titulo="Panel del Administrador" bajada="Vista global del municipio: usuarios, mantenedores, transacciones y auditoría." %}
 
 <section class="container py-5">
+    <div class="d-flex flex-wrap gap-2 mb-4" aria-label="Herramientas del panel" role="group">
+        <a class="btn btn-outline-primary" href="{% url 'servicios:informe' %}">Informes de desempeño</a>
+        <a class="btn btn-outline-primary" href="{% url 'servicios:notificaciones' %}">Notificaciones internas</a>
+        <a class="btn btn-outline-dark" href="{% url 'institucional:salud' %}">Salud del sistema</a>
+        <a class="btn btn-outline-dark" href="{% url 'institucional:importar_metas' %}">Importar metas personales</a>
+    </div>
     {% include "servicios/includes/equipo_indicadores.html" with fragmento_equipo=True %}
     <div class="row g-3 mb-4">
         <div class="col-sm-6 col-lg-3"><div class="kpi"><span class="kpi-icono"><svg><use href="#i-users"/></svg></span><div><span class="kpi-etiqueta">Usuarios activos</span><strong>{{ total_usuarios }}</strong></div></div></div>

@@ -232,3 +232,10 @@ La matriz inicial de trazabilidad está en `docs/MATRIZ_TRAZABILIDAD.md`. Debes 
 
 
 PROFE TUVE QUE CAMBIAR DE IDEA PORQUE LA ORIGINAL ERA UN BLOCKBUSTER TODO ORDINARIO DE HECHO ESTA EL BACKUP AHI GUARDADO XD
+
+### Manuales del SGR
+
+- [Funcionario](docs/manuales/FUNCIONARIO.md)
+- [Delegado](docs/manuales/DELEGADO.md)
+- [Coordinador](docs/manuales/COORDINADOR.md)
+- [Instalación, respaldo y recuperación](docs/OPERACION_SGR.md)

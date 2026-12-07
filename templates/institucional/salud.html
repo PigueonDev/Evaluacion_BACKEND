@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block titulo %}Salud del sistema · SGR{% endblock %}
+{% block contenido %}
+{% include "includes/cabecera.html" with antetitulo="Coordinación" titulo="Salud del sistema" %}
+<section class="container py-5">
+    <div class="row g-3">
+        <div class="col-md-6"><article class="tarjeta-info"><h2 class="h5">Base de datos</h2><p class="mb-0">{% if base_ok %}Disponible{% else %}Requiere revisión{% endif %}</p></article></div>
+        <div class="col-md-6"><article class="tarjeta-info"><h2 class="h5">Almacenamiento de evidencias</h2><p class="mb-0">{% if archivos_ok %}Disponible{% else %}Requiere revisión{% endif %}</p></article></div>
+    </div>
+</section>
+{% endblock %}

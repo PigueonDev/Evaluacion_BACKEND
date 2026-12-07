@@ -7,6 +7,10 @@
 {% include "includes/cabecera.html" with antetitulo="Perfil Supervisor · Delegado" titulo="Panel del Supervisor" bajada="Información operacional de tu delegación: aprobaciones, compromisos, metas y organizaciones por verificar." %}
 
 <section class="container py-5">
+    <div class="d-flex flex-wrap gap-2 mb-4" aria-label="Herramientas del panel" role="group">
+        <a class="btn btn-outline-primary" href="{% url 'servicios:informe' %}">Informes de desempeño</a>
+        <a class="btn btn-outline-primary" href="{% url 'servicios:notificaciones' %}">Notificaciones internas</a>
+    </div>
     <p class="periodo-activo mb-4"><svg class="icono"><use href="#i-calendar"/></svg><span>{% if perfil %}Delegación <strong>{{ perfil.delegacion.nombre }}</strong> · {% endif %}Semana laboral {{ semana_inicio|date:"d/m" }} al {{ semana_fin|date:"d/m/Y" }}</span></p>
     <div id="indicadores-aprobaciones" data-panel-actualizable>
     <div class="row g-3 mb-5">

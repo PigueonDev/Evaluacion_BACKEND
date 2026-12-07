@@ -56,3 +56,25 @@ La configuración recomendada es `MEDIA_X_ACCEL=false` en el `.env` del servicio
 5. Si se decide activar `MEDIA_X_ACCEL=true`, el trabajador Nginx también necesita lectura privada del árbol y permiso de paso en sus ancestros. Usar grupo o ACL dedicada para archivos existentes y nuevos, verificar las etiquetas SELinux y repetir las cuatro comprobaciones. Con un trabajador distinto del propietario y sin permiso de grupo, Nginx devuelve 403 aunque Django autorice.
 
 La entrega directa ocupa un trabajador Gunicorn mientras se transmite el archivo. Evaluar duración y concurrencia en el ensayo antes de habilitar delegación a Nginx. Mantener la autorización en Django en ambos modos.
+
+## Respaldo cifrado de etapa 4
+
+`deploy/respaldo_sgr.py` crea una copia del dump MariaDB, el árbol `media`, el archivo `.env` y el SHA de código. Conserva un manifiesto SHA-256 interno y una suma del archivo cifrado. La creación solo necesita la clave pública de recuperación. La verificación interna requiere la clave privada y debe realizarse en un entorno aislado del servicio.
+
+Antes de la copia, coordinar la suspensión de escrituras y tareas programadas para tomar la base y los archivos en un mismo punto lógico. Usar un archivo de opciones de MariaDB con modo 0600, una cuenta de respaldo con los permisos que requieran las tablas y objetos, un destino privado 0700 fuera del repositorio y espacio para los temporales. Confirmar por un canal independiente la huella de la clave pública. Documentar el estado y versión de la unidad systemd y Nginx si difieren de la revisión registrada.
+
+```bash
+python3 deploy/respaldo_sgr.py crear \
+  --proyecto "$SGR_ROOT" --destino "$BACKUP_DIR" --opciones "$DB_OPTIONS" \
+  --base "$DB_NAME" --nombre "$BACKUP_ID" --destinatario "$GPG_FINGERPRINT" \
+  --revision "$SGR_REVISION"
+
+python3 deploy/respaldo_sgr.py verificar "$BACKUP_DIR/sgr-$BACKUP_ID.tar.gpg" \
+  --recuperar "$RESTORE_NEW_DIR"
+```
+
+Conservar juntos el archivo cifrado y su suma, en un almacenamiento con control de acceso. La suma detecta corrupción; preservar además la procedencia mediante acceso restringido al almacén y sus registros. La verificación comprueba la estructura del paquete, el contenido de cada componente y que los adjuntos no contengan enlaces ni rutas que salgan de `media`.
+
+En recuperación, usar un directorio nuevo bajo un padre privado 0700. Restaurar `mariadb.sql` en una base vacía de ensayo, extraer `media.tar.gz` en el directorio de la instalación aislada y copiar `configuracion.env` con modo 0600 únicamente a ese entorno. Ajustar la conexión a la BD de ensayo antes de iniciar el servicio. Conciliar propietarios y permisos privados, verificar el SHA del código y ejecutar `manage.py migrate --check`. Después probar una descarga autorizada, una denegación de otra delegación y un resultado conocido de cumplimiento. Mantener los componentes extraídos bajo acceso restringido y aplicar la retención aprobada.
+
+La prueba de etapa 4 comprobó el cifrado, la verificación, la detección de corrupción y la restauración de una fila MariaDB, una evidencia y el archivo de configuración sintéticos.

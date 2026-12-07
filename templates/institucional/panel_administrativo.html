@@ -7,6 +7,10 @@
 {% include "includes/cabecera.html" with antetitulo="Perfil Administrativo · Funcionario" titulo="Mi panel" bajada="Tus actividades de la semana, tus tareas preparatorias y tu porcentaje de cumplimiento." %}
 
 <section class="container py-5">
+    <div class="d-flex flex-wrap gap-2 mb-4" aria-label="Herramientas del panel" role="group">
+        <a class="btn btn-outline-primary" href="{% url 'servicios:informe' %}">Informes de desempeño</a>
+        <a class="btn btn-outline-primary" href="{% url 'servicios:notificaciones' %}">Notificaciones internas</a>
+    </div>
     {% if not perfil %}<div class="alert alert-warning">Tu cuenta no tiene ficha de funcionario. Pide a coordinación que complete tu delegación y cargo.</div>{% endif %}
     <div id="indicadores-funcionario" data-panel-actualizable>
     <p>El contador diario incluye registros pendientes. El cumplimiento oficial se calcula con las actividades aprobadas y puntuables.</p>

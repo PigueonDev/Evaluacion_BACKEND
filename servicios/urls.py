@@ -3,11 +3,16 @@ from django.views.generic import RedirectView
 
 from api.web import exportar_actividades
 
-from . import views
+from . import informes, views
 
 app_name = "servicios"
 
 urlpatterns = [
+    path("informes/", informes.informe, name="informe"),
+    re_path(r"^informes/(?P<formato>excel|pdf)/$", informes.informe, name="informe_exportar"),
+    path("informes/cierre/", informes.informe, {"cierre": True}, name="informe_cierre"),
+    re_path(r"^informes/cierre/(?P<formato>excel|pdf)/$", informes.informe, {"cierre": True}, name="informe_cierre_exportar"),
+    path("notificaciones/", informes.notificaciones, name="notificaciones"),
     path("panel-municipal/", views.panel_municipal, name="panel_municipal"),
     path("dashboard/", RedirectView.as_view(pattern_name="servicios:panel_municipal")),
     path("actividades/", views.actividades, name="actividades"),

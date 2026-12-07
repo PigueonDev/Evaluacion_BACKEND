@@ -174,3 +174,29 @@ La configuración predeterminada deja que el usuario de Gunicorn abra el archivo
 | Nginx y Gunicorn | Dos imágenes en 0640 pasaron de 403 a 200 con el cambio de modo de entrega. Se comprobó acceso autorizado y denegaciones en ambos adjuntos. |
 | Consultas del resumen de equipo | Con los mismos 20 funcionarios y 600 actividades del ensayo de etapa 3, SQLite pasó de 221 a 141 consultas. Mediana local de siete mediciones después del cambio de 94,25 ms. |
 | Esquema | `manage.py check` aprobó y `makemigrations --check --dry-run` no detectó diferencias. |
+
+## Etapa 4 · Consolidación funcional · 7 de diciembre de 2026
+
+Base de trabajo `a5d2818`. Se identificaron las exportaciones existentes de cartas y actividades, el semáforo del motor, la bandeja de aprobaciones, el importador JJVV por comando y la guía de operación. Las extensiones reutilizan los renderizadores Excel/PDF, el cálculo de desempeño y el diseño institucional.
+
+| Entrega | Comportamiento y alcance | Verificación |
+| --- | --- | --- |
+| Informe de desempeño y comparación | Filtros combinables por persona, delegación, cargo y trimestre. Comparación por persona con un trimestre anterior y diferencias en puntos porcentuales. Tablas paginadas y descargas con el mismo alcance. El histórico se reconstruye con datos disponibles y la ficha vigente. | SQLite, MariaDB y Chromium. La prueba abre el Excel y verifica montos numéricos, ausencia de contactos y filtros cruzados rechazados. |
+| Informe de cierre | Excel y PDF de trimestres cerrados y terminados. El objetivo del semáforo toma la fecha de término. El archivo representa el cálculo al generarse. Se conserva la copia administrativa aprobada para registrar el cierre documental. | Exportación PDF de un trimestre cerrado y rechazo de uno abierto. |
+| Notificaciones y alertas | Pendientes en el ámbito autorizado. La bandeja distingue registros revisables durante la semana laboral y pendientes propios. Alertas rojo y naranjo con los umbrales del período. La lista se actualiza en la pestaña visible. | Contadores y ausencia de datos de otra delegación. Vista móvil a 390 px. |
+| Importación por lotes | Alta de metas personales a través de CSV UTF-8. Vista previa con validación por línea, duplicados dentro del archivo y contra la BD, confirmación ligada a sesión, revalidación transaccional y auditoría. El importador JJVV por comando sigue disponible. | Pruebas en ambos motores de vista previa sin escritura, confirmación, reintento, cambio de estado del trimestre y permisos. |
+| Paneles, manuales y salud | Accesos a informes, notificaciones, importación y salud según perfil. Salud administrativa indica disponibilidad de BD y accesibilidad del directorio de evidencias sin mostrar rutas ni configuración. Los manuales describen las tareas por perfil. | Prohibición al delegado, estado degradado en almacenamiento inaccesible y comprobación visual con Coordinación. |
+| Respaldo y recuperación | Paquete GnuPG con dump MariaDB, adjuntos, configuración y SHA del código. Verificación de sumas internas y externas, comprobación del archivo de adjuntos y recuperación a destino privado nuevo. | Ensayo sintético real con MariaDB 11.4.14. Se restauró una fila en una base vacía y se compararon adjunto y configuración byte por byte. El verificador rechazó un paquete alterado. |
+
+### Discrepancia de Planificación y Gestión
+
+La transcripción para **Profesional de Planificación y Gestión (PYG)** registra 35 % para TUB, 30 % para SPU, 15 % para RSE y 5 % para EME. El total es **85 %**. El cálculo mantiene los pesos registrados y la suma se muestra en las exportaciones. Queda pendiente cotejar los 15 puntos con la matriz municipal original para distinguir entre una ponderación deliberada y una fila omitida. Esta etapa no modificó esos valores.
+
+### Regresión
+
+- Línea base SQLite en `a5d2818`: 205 pruebas aprobadas y una omitida.
+- SQLite final: **209 aprobadas y una omitida** por requerir bloqueo de fila.
+- MariaDB 11.4.14 final: **210 aprobadas**. Incluye la regresión de las etapas previas.
+- Chromium aprobó el flujo de etapa 4 y la regresión de SCRUM-68 y SCRUM-69 en ambos motores. Las pruebas de aceptación municipal y en EC2 quedan pendientes.
+
+[Evidencias de etapa 4](evidencias/etapa4/README.md) · [Manual del funcionario](docs/manuales/FUNCIONARIO.md) · [Manual del delegado](docs/manuales/DELEGADO.md) · [Manual del coordinador](docs/manuales/COORDINADOR.md) · [Respaldo y recuperación](docs/OPERACION_SGR.md#respaldo-cifrado-de-etapa-4)

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block titulo %}{% if cierre %}Cierre trimestral{% else %}Informes de desempeño{% endif %} · SGR{% endblock %}
+{% block contenido %}
+{% if cierre %}
+{% include "includes/cabecera.html" with antetitulo="Matriz SGR" titulo="Informe de cierre trimestral" %}
+{% else %}
+{% include "includes/cabecera.html" with antetitulo="Matriz SGR" titulo="Informes de desempeño" %}
+{% endif %}
+<section class="container py-5">
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        {% if cierre %}<a class="btn btn-outline-primary" href="{% url 'servicios:informe' %}">Ver todos los trimestres</a>
+        {% elif es_supervisor or es_administrador %}<a class="btn btn-outline-primary" href="{% url 'servicios:informe_cierre' %}">Informe de cierre trimestral</a>{% endif %}
+        <a class="btn btn-outline-primary" href="{% url 'servicios:notificaciones' %}">Notificaciones</a>
+    </div>
+    <form method="get" class="row g-3 align-items-end mb-4">
+        {% for campo in form %}
+        <div class="col-12 col-sm-6 col-lg">
+            <label class="form-label fw-semibold" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+            {{ campo }}{% for error in campo.errors %}<p class="text-danger small mt-1 mb-0">{{ error }}</p>{% endfor %}
+        </div>
+        {% endfor %}
+        <div class="col-auto"><button type="submit" class="btn btn-primary">Consultar</button></div>
+    </form>
+    {% if periodo %}
+    <div class="panel-tabla">
+        <div class="panel-tabla-encabezado d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div><h2 class="h5 mb-1">{{ periodo.nombre }} · {{ periodo.get_estado_display }}</h2>
+            <p class="small mb-0">{{ periodo.fecha_inicio|date:"d/m/Y" }} al {{ periodo.fecha_termino|date:"d/m/Y" }}{% if anterior %} · Comparación con {{ anterior.nombre }}{% endif %}</p></div>
+            <div class="d-flex gap-2">
+                {% if cierre %}{% url 'servicios:informe_cierre_exportar' 'excel' as excel %}{% url 'servicios:informe_cierre_exportar' 'pdf' as pdf %}
+                {% else %}{% url 'servicios:informe_exportar' 'excel' as excel %}{% url 'servicios:informe_exportar' 'pdf' as pdf %}{% endif %}
+                <a class="btn btn-outline-success btn-sm" href="{{ excel }}?{{ parametros }}">Descargar Excel</a>
+                <a class="btn btn-outline-danger btn-sm" href="{{ pdf }}?{{ parametros }}">Descargar PDF</a>
+            </div>
+        </div>
+        <div class="table-responsive" tabindex="0" role="region" aria-label="Resultados por funcionario">
+            <table class="table tabla-municipal align-middle mb-0">
+                <thead><tr><th scope="col">Funcionario</th><th scope="col">Registradas</th><th scope="col">Pendientes</th><th scope="col">Aprobadas</th><th scope="col">Rechazadas</th><th scope="col">Puntuables</th><th scope="col">Cumplimiento</th>{% if anterior %}<th scope="col">Anterior</th><th scope="col">Variación</th>{% endif %}</tr></thead>
+                <tbody>
+                {% for fila in filas %}
+                <tr>
+                    <th scope="row">{{ fila.funcionario.nombre_completo }}<br><small class="text-secondary">{{ fila.funcionario.delegacion }} · {{ fila.funcionario.cargo }}</small></th>
+                    <td>{{ fila.ingresos }}</td><td>{{ fila.pendientes }}</td><td>{{ fila.aprobadas }}</td><td>{{ fila.rechazadas }}</td><td>{{ fila.puntuables }}</td>
+                    <td>{% if fila.total_informe is not None %}<span class="semaforo semaforo-{{ fila.semaforo }}">{{ fila.total_informe|floatformat:2 }} % · {% if fila.semaforo == "ambar" %}Naranjo{% else %}{{ fila.semaforo|capfirst }}{% endif %}</span>{% else %}Sin metas{% endif %}</td>
+                    {% if anterior %}<td>{% if fila.total_anterior is not None %}{{ fila.total_anterior|floatformat:2 }} %{% else %}Sin metas{% endif %}</td><td>{% if fila.diferencia is not None %}{{ fila.diferencia|floatformat:2 }} pp{% else %}—{% endif %}</td>{% endif %}
+                </tr>
+                {% empty %}
+                <tr><td colspan="{% if anterior %}9{% else %}7{% endif %}">Sin funcionarios para estos filtros.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% if pagina.has_other_pages %}
+    <nav class="d-flex flex-wrap align-items-center gap-3 mt-3" aria-label="Páginas del informe">
+        {% if pagina.has_previous %}<a href="?{{ parametros }}&amp;pagina={{ pagina.previous_page_number }}">Anterior</a>{% endif %}
+        <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+        {% if pagina.has_next %}<a href="?{{ parametros }}&amp;pagina={{ pagina.next_page_number }}">Siguiente</a>{% endif %}
+    </nav>
+    {% endif %}
+    <p class="small text-secondary mt-3">Cargo y delegación corresponden a la ficha vigente. El histórico se calcula con los datos disponibles y el cierre se evalúa al término del trimestre. La variación se expresa en puntos porcentuales.</p>
+    {% elif not form.errors %}<p>No hay trimestres disponibles para este informe.</p>{% endif %}
+</section>
+{% endblock %}

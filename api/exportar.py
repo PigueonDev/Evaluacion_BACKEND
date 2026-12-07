@@ -5,6 +5,7 @@ Las columnas dependen del perfil: el perfil Usuario no recibe los datos sensible
 
 import logging
 from io import BytesIO
+from xml.sax.saxutils import escape
 
 from django.conf import settings
 from django.http import HttpResponse
@@ -71,7 +72,28 @@ COLUMNAS_ACTIVIDADES = [
     ("Tareas", lambda a: f"{a.tareas_realizadas}/{a.total_tareas}", 10, False),
 ]
 
+COLUMNAS_DESEMPENO = [
+    ("Trimestre", lambda f: f["periodo"], 22, False),
+    ("Funcionario", lambda f: f["funcionario"].nombre_completo, 26, False),
+    ("Delegación", lambda f: f["funcionario"].delegacion.nombre, 18, False),
+    ("Cargo", lambda f: f["funcionario"].cargo.nombre, 22, False),
+    ("Registradas", lambda f: f["ingresos"], 12, False),
+    ("Pendientes", lambda f: f["pendientes"], 12, False),
+    ("Aprobadas", lambda f: f["aprobadas"], 12, False),
+    ("Rechazadas", lambda f: f["rechazadas"], 12, False),
+    ("Puntuables", lambda f: f["puntuables"], 12, False),
+    ("Cumplimiento (%)", lambda f: f["total_informe"], 14, False),
+    ("Objetivo al corte (%)", lambda f: f["esperado"], 14, False),
+    ("Semáforo", lambda f: {"ambar": "Naranjo", "rojo": "Rojo", "verde": "Verde", "sin_metas": "Sin metas"}[f["semaforo"]], 15, False),
+    ("Peso de metas (%)", lambda f: f["suma_ponderadores"], 14, False),
+    ("Comparación", lambda f: f["anterior"], 19, False),
+    ("Anterior (%)", lambda f: f["total_anterior"], 13, False),
+    ("Variación (pp)", lambda f: f["diferencia"], 13, False),
+]
+
 RECURSOS = {
+    "desempeno": {"titulo": "Desempeño por funcionario", "columnas": COLUMNAS_DESEMPENO},
+    "cierre_trimestral": {"titulo": "Informe de cierre trimestral", "columnas": COLUMNAS_DESEMPENO},
     "cartas": {"titulo": "Cartas de Oficina de Partes", "columnas": COLUMNAS_CARTAS},
     "actividades": {"titulo": "Actividades registradas", "columnas": COLUMNAS_ACTIVIDADES},
 }
@@ -82,7 +104,7 @@ def columnas_para(recurso, completo):
 
 
 def _filas(queryset, columnas):
-    return [[str(obtener(obj) or "") for _, obtener, _, _ in columnas] for obj in queryset[:MAXIMO_FILAS]]
+    return [[obtener(obj) for _, obtener, _, _ in columnas] for obj in queryset[:MAXIMO_FILAS]]
 
 
 def _nombre_archivo(recurso, extension):
@@ -92,7 +114,7 @@ def _nombre_archivo(recurso, extension):
 # --- Excel ---------------------------------------------------------------------------------------
 
 
-def generar_excel(recurso, queryset, completo, usuario):
+def generar_excel(recurso, queryset, completo, usuario, detalle=""):
     columnas = columnas_para(recurso, completo)
     wb = Workbook()
     ws = wb.active
@@ -102,6 +124,8 @@ def generar_excel(recurso, queryset, completo, usuario):
     ws.append([f"Generado el {timezone.localtime():%d/%m/%Y %H:%M} por {usuario.get_username()} (perfil {grupo_usuario(usuario)})"])
     if not completo:
         ws.append(["Perfil Usuario: se omiten los datos sensibles (contactos, teléfonos y cuentas)."])
+    if detalle:
+        ws.append([detalle])
     ws.append([])
     ws["A1"].font = Font(bold=True, size=14, color=AZUL_SGR)
 
@@ -116,8 +140,12 @@ def generar_excel(recurso, queryset, completo, usuario):
         ws.column_dimensions[get_column_letter(indice)].width = ancho
 
     for fila in _filas(queryset, columnas):
-        ws.append(fila)
+        ws.append(fila if recurso in ("desempeno", "cierre_trimestral") else [str(valor or "") for valor in fila])
         for celda in ws[ws.max_row]:
+            if isinstance(celda.value, str):
+                celda.data_type = "s"
+            elif isinstance(celda.value, float):
+                celda.number_format = "0.00"
             celda.alignment = Alignment(vertical="top", wrap_text=True)
             celda.border = borde
 
@@ -172,7 +200,7 @@ class NumberedCanvas(canvas.Canvas):
         self.restoreState()
 
 
-def generar_pdf(recurso, queryset, completo, usuario):
+def generar_pdf(recurso, queryset, completo, usuario, detalle=""):
     columnas = columnas_para(recurso, completo)
     respuesta = HttpResponse(content_type=TIPO_PDF)
     respuesta["Content-Disposition"] = f'attachment; filename="{_nombre_archivo(recurso, "pdf")}"'
@@ -198,15 +226,17 @@ def generar_pdf(recurso, queryset, completo, usuario):
     elementos.append(Paragraph(f"Reporte de {RECURSOS[recurso]['titulo'].lower()}", estilo_titulo))
     elementos.append(Paragraph("Municipalidad de La Serena · Delegaciones municipales", estilo_sub))
     elementos.append(Paragraph(
-        f"Fecha: {timezone.localtime():%d/%m/%Y %H:%M} · Generado por {usuario.get_username()} (perfil {grupo_usuario(usuario)})", estilo_sub,
+        f"Fecha: {timezone.localtime():%d/%m/%Y %H:%M} · Generado por {escape(usuario.get_username())} (perfil {escape(str(grupo_usuario(usuario)))})", estilo_sub,
     ))
     if not completo:
         elementos.append(Paragraph("Perfil Usuario: se omiten los datos sensibles (contactos, teléfonos y cuentas).", estilo_sub))
+    if detalle:
+        elementos.append(Paragraph(escape(detalle), estilo_sub))
     elementos.append(Spacer(1, 0.18 * inch))
 
     filas = _filas(queryset, columnas)
     datos = [[Paragraph(nombre, estilo_encabezado) for nombre, _, _, _ in columnas]]
-    datos += [[Paragraph(valor.replace("&", "&amp;").replace("<", "&lt;"), estilo_celda) for valor in fila] for fila in filas]
+    datos += [[Paragraph(escape(f"{valor:.2f}" if isinstance(valor, float) else str(valor if valor is not None else "")), estilo_celda) for valor in fila] for fila in filas]
     if not filas:
         datos.append([Paragraph("Sin registros para los filtros indicados.", estilo_celda)] + [""] * (len(columnas) - 1))
 
@@ -233,5 +263,5 @@ def generar_pdf(recurso, queryset, completo, usuario):
 GENERADORES = {"excel": generar_excel, "pdf": generar_pdf}
 
 
-def exportar(recurso, formato, queryset, usuario, completo):
-    return GENERADORES[formato](recurso, queryset, completo, usuario)
+def exportar(recurso, formato, queryset, usuario, completo, detalle=""):
+    return GENERADORES[formato](recurso, queryset, completo, usuario, detalle)
