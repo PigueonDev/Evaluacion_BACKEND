@@ -92,9 +92,11 @@
                 </button>
                 <div class="collapse navbar-collapse" id="menuPrincipal">
                     <ul class="navbar-nav me-auto">
+                        {% if not user.is_authenticated %}
                         <li class="nav-item"><a class="nav-link {% if pagina_activa == 'inicio' %}active{% endif %}" href="{% url 'institucional:inicio' %}">Inicio</a></li>
                         <li class="nav-item"><a class="nav-link {% if pagina_activa == 'autoridades' %}active{% endif %}" href="{% url 'institucional:autoridades' %}">Municipio</a></li>
                         <li class="nav-item"><a class="nav-link {% if pagina_activa == 'servicios' %}active{% endif %}" href="{% url 'servicios:catalogo' %}">Servicios ciudadanos</a></li>
+                        {% endif %}
                         {% if es_personal %}
                         <li class="nav-item"><a class="nav-link {% if pagina_activa == 'mi_panel' or pagina_activa == 'panel' %}active{% endif %}" href="{% url 'institucional:mi_panel' %}">Mi panel</a></li>
                         {% endif %}
