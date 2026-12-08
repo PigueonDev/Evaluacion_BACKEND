@@ -252,7 +252,9 @@ class EvidenciasAPITest(BaseAPI):
         cliente_web.force_login(self.administrativo)
         respuesta = cliente_web.get(evidencia.archivo.url)
         self.assertEqual(respuesta.status_code, 200)
-        respuesta.close()
+        # Al agotar el stream, el cliente de Django aísla request_finished
+        # de la conexión transaccional que usa TestCase.
+        self.assertTrue(b"".join(respuesta.streaming_content))
         with self.settings(MEDIA_X_ACCEL=True):
             respuesta = self.client.get(f"{ruta}archivo/")
             self.assertEqual(respuesta.status_code, 200)
