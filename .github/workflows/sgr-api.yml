@@ -51,7 +51,6 @@ jobs:
       DEBUG: "True"
       DB_ENGINE: mysql
       DB_HOST: 127.0.0.1
-      DB_PORT: ${{ job.services.db.ports[3306] }}
       DB_NAME: sgr_ci
       DB_USER: sgr_ci
     steps:
@@ -72,7 +71,10 @@ jobs:
           GRANT ALL ON test_sgr_ci.* TO 'sgr_ci'@'%';
           SQL
           echo "DB_PASSWORD=$clave" >> "$GITHUB_ENV"
-      - run: |
+      - name: Verificar migraciones y regresión MariaDB
+        env:
+          DB_PORT: ${{ job.services.db.ports[3306] }}
+        run: |
           python manage.py migrate --noinput
           python manage.py migrate servicios 0016 --noinput
           python manage.py migrate servicios 0017 --noinput
