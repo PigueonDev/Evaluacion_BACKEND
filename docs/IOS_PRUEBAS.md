@@ -36,3 +36,38 @@ Las dos regresiones se ejecutaron con `python manage.py test --noinput`. La regr
 Los datos son sintéticos. El recorrido XCUITest usa un repositorio de demostración inyectado. Las pruebas de red usan URLProtocol y un transporte simulado por separado. No se conectan a EC2 ni certifican que el cliente funcione con todas las configuraciones de un servidor real. Las pruebas de regresión REST cubren los contratos en Django. El recorrido iOS en un backend de ensayo autorizado con TLS, las pruebas en hardware y la distribución siguen pendientes.
 
 Para ejecutar las suites, consulta los [comandos de Xcode](IOS_MANUAL_DESARROLLO.md). Para los resultados REST y las limitaciones de proxy y dependencias, consulta la [candidata provisional](ENTREGA_API_MOVIL.md).
+
+## Finalización operativa 8B.2–8B.11
+
+| Caso trazable | Resultado de la regresión |
+| --- | --- |
+| Línea base SQLite antes de cambiar el código | 290 casos, 289 aprobados y una omisión por bloqueo de fila. |
+| Filtros, permisos y exportación web | El primer ensayo encontró tres errores de exportación por usar `request.query_params` en una función compartida con Django web. Se corrigió a `request.GET`. Pasaron las 22 pruebas dirigidas posteriores. |
+| SQLite final | 292 casos, 291 aprobados, una omisión por bloqueo de fila, cero fallos y errores. |
+| MariaDB 11.4.14 final | 292 casos, todos aprobados, cero omisiones, fallos o errores. |
+| Esquema | `spectacular --validate --fail-on-warn` aprobó y conserva 61 operaciones canónicas. `makemigrations --check --dry-run` confirmó la ausencia de cambios de modelo. |
+| Seguridad de dependencias | `pip check` y `pip-audit 2.10.1 -r requirements.txt` pasaron. La auditoría resolvió 26 dependencias sin omisiones ni vulnerabilidades conocidas en la fuente consultada. |
+| Producción simulada de Django | `check --deploy` con claves sintéticas largas e independientes reportó `security.W005` y `security.W021`. HSTS de subdominios y precarga quedan sujetos a ratificación del dominio. |
+
+### Integración HTTP independiente del cliente iOS
+
+Se ejecutó el 8 de diciembre de 2026 en Debian 13 con Python 3.12.14, MariaDB 11.4.14, Gunicorn 23.0.0 y Nginx 1.31.10 con certificado temporal y validación de CA por el cliente. Se usaron la semilla y el recorrido de `qa/movil_e2e` sobre una base y un directorio de evidencias descartables. El script usa el protocolo HTTP y las vistas web reales. Su resultado no equivale a una prueba del binario iOS.
+
+| Caso | Esperado | Obtenido |
+| --- | --- | --- |
+| Alta y seguimiento | Un compromiso publicado por REST aparece en el portal y conserva el historial. | Aprobado, una entrada de historial y compromiso visible en la vista web. |
+| Trabajo vinculado y evidencia | La actividad pertenece al compromiso y la fotografía se guarda una vez al reintentar. | Aprobado, tarea marcada, un registro de evidencia con UUID estable y el mismo ID en la repetición. |
+| Privacidad y límites | Foto binaria autorizada, 401 anónimo, 404 territorial, 413 por cuerpo superior a 6 MiB en el proxy. | Aprobado. La descarga web y JWT devuelven los mismos bytes al comprobar SHA-256. |
+| Revisión y puntaje | Aprobar una foto conserva el total en 0. Aprobar la actividad aumenta a 100 y no se contabiliza dos veces. | Aprobado. Se usaron formularios web con sesión y CSRF. Operador, delegado y Coordinación consultaron el mismo total de 100 por REST. Los paneles web del delegado y Coordinación mostraron 100,00 % en la fila del mismo funcionario. Una segunda aprobación fue rechazada. |
+
+Para reproducir la parte HTTP, prepara MariaDB local con base `sgr_ios_ci`, exporta las variables de [la configuración de laboratorio](../.github/workflows/sgr-ios-integracion.yml), migra y ejecuta `PYTHONPATH=. python qa/movil_e2e/semilla.py` en una base vacía. Inicia Gunicorn en `127.0.0.1:18088` detrás de la configuración HTTPS local de Nginx. Luego, con `SGR_IOS_LAB_DIR` apuntando al directorio que contiene `root.crt`, ejecuta `python qa/movil_e2e/recorrido.py` una vez por semilla descartable.
+
+### Integración nativa iOS
+
+La [regresión macOS](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48079974374) sobre `ef2aee161f6551e871874cc29f37f7c80c29bdcb` pasó. Ejecutó 16 XCTest y dos XCUITest de demostración, con cero fallos y omisiones. Xcode 16.4 y Swift 6.1.2 compilaron Ensayo y Producción para simulador. La inspección del paquete de Producción confirmó ATS, configuración vacía, política de cámara/selector y ausencia del modo sintético.
+
+El workflow [de integración HTTPS](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/workflows/sgr-ios-integracion.yml) monta un laboratorio local y usa XCUITest sobre la app real. Usar una imagen de prueba solo para alimentar el selector no sustituye la carga ni la descarga del servidor. Cámara física, firma, TestFlight, instalación en la EC2 municipal y aceptación por la Municipalidad son comprobaciones separadas.
+
+### Correspondencia con EVA4
+
+Los requisitos de Ingeniería de Software se enlazan con código, escenarios de prueba y resultados en la [trazabilidad](TRAZABILIDAD_API_MOVIL.md). [Manual y guion de grabación](manuales/APLICACION_IOS.md).

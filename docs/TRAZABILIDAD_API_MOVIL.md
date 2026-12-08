@@ -65,3 +65,14 @@
 | `PUT /api/usuarios/{id}/` | `usuarios_update` | Lectura según alcance, escrituras de Coordinación | UsuariosAPITest |
 | `DELETE /api/usuarios/{id}/` | `usuarios_destroy` | Lectura según alcance, escrituras de Coordinación | UsuariosAPITest |
 | `GET /api/yo/` | `yo_retrieve` | Cuenta autenticada con perfil SGR | JWTTest, CandidataMovilTest |
+
+## Operación iOS y continuidad Android
+
+| Requisito de 8B | Contrato preservado o extendido | Código y evidencia |
+| --- | --- | --- |
+| Identidad y acceso | `GET /api/yo/` ofrece IDs y capacidades compatibles con los permisos vigentes. | `api/views.py`, `Core/Session.swift`. |
+| Registro, filtros y seguimiento de compromisos | `/api/compromisos/`, `historial/`, `actividades/`, `reasignar/`, ETag e If-Match. | `Features/Operations/Commitments.swift`, `api/tests_compromisos.py`. |
+| Actividad ligada, tareas y motivo de exclusión | `/api/actividades/`, `propias=true`, detalle, tareas y motivos de puntuación. | `Features/Operations/Activities.swift`, `api/tests_candidata.py`. |
+| Fotografía privada | Multipart de evidencia, idempotencia y descarga JWT del archivo privado. | `Features/Operations/EvidenceViews.swift`, `SGRTests/OperationsTests.swift`. |
+| Revisión y resultado oficial | Bandejas y POST de revisión, incluida solicitud de antecedentes para actividad. | `Features/Operations/ReviewViews.swift`, `api/tests_candidata.py`. |
+| Integración HTTPS | Backend MariaDB, Nginx y Gunicorn en laboratorio local. | `qa/movil_e2e/`, registro [de pruebas y evidencias](IOS_PRUEBAS.md). |

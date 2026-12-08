@@ -10,6 +10,14 @@ Cliente SwiftUI con iOS 16 como mínimo. Esta versión permite usar NavigationSt
 4. Para un laboratorio autorizado, crea Config/Ensayo.local.xcconfig. Declara SLASH = / y SGR_BASE_URL = https:$(SLASH)$(SLASH)sgr-ensayo.example.invalid, y cambia el host por el de laboratorio. El origen HTTPS debe carecer de ruta, credenciales y parámetros. Produccion.local.xcconfig se reserva para una entrega autorizada.
 5. Para una demostración local, añade --demo a los argumentos de lanzamiento del esquema Ensayo. Usa el usuario demo y cualquier texto sintético no vacío. El modo está identificado, usa datos locales y se excluye de Producción.
 
-Panel, perfil, autenticación y notificaciones están integrados. Metas como módulo independiente, compromisos, actividades, evidencias, catálogos y aprobaciones están marcados como pendientes. El panel presenta los indicadores oficiales con período, decimales, estado de semáforo y configuración incompleta. La pantalla de notificaciones lista y pagina sin abrir todavía esos módulos.
+## Recorridos
 
-[Arquitectura](../../docs/IOS_ARQUITECTURA.md) · [Contrato](../../docs/IOS_INTEGRACION_API.md) · [Pruebas](../../docs/IOS_PRUEBAS.md) · [Seguridad](../../docs/IOS_SEGURIDAD.md) · [Manual](../../docs/IOS_MANUAL_DESARROLLO.md)
+- **Panel, Avisos y Perfil** consultan indicadores oficiales y conservan la sesión en Keychain.
+- **Tubo** contiene listado, filtros, alta, detalle, historial, edición versionada y reasignación según el servidor.
+- **Actividades** permite registrar trabajo propio, asociar un compromiso, completar tareas y consultar exclusiones del puntaje.
+- **Evidencias** incluye cámara nativa, selector de fotos, vista previa, carga idempotente, descarga JWT y reenvío.
+- **Aprobaciones, metas e indicadores** están en el panel según las capacidades efectivas. Los avisos son de consulta, sin registro de leído. La configuración administrativa de metas permanece en el portal.
+
+Para el recorrido operativo usa un laboratorio HTTPS con la revisión de API compatible. `--demo` de Ensayo permite revisar el panel sintético y los estados de inicio de sesión. El flujo real con MariaDB, HTTPS y datos descartables vive en `qa/movil_e2e` y en el workflow **SGR iOS integración HTTPS**.
+
+[Arquitectura](../../docs/IOS_ARQUITECTURA.md) · [Contrato](../../docs/IOS_INTEGRACION_API.md) · [Pruebas](../../docs/IOS_PRUEBAS.md) · [Seguridad](../../docs/IOS_SEGURIDAD.md) · [Manual de desarrollo y firma](../../docs/IOS_MANUAL_DESARROLLO.md) · [Manual de usuario y guion EVA4](../../docs/manuales/APLICACION_IOS.md)

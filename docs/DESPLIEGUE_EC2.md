@@ -510,3 +510,127 @@ En Linux aislado, prepara una MariaDB descartable y concede acceso a la cuenta d
 Con Gunicorn y Nginx de laboratorio ejecuta `nginx -t`, verifica estáticos, Swagger y ReDoc, y repite descargas autorizadas con `MEDIA_X_ACCEL=false` y `true`. Observa que el proxy entregue los bytes y que el acceso anónimo, cruzado o directo al alias interno quede denegado. Comprueba permisos, enlaces, TLS y rechazo por tamaño. Usa `check --deploy` con secretos sintéticos separados. Los resultados locales solo prueban FileResponse y el encabezado de entrega delegada.
 
 El rollback restaura el SHA de 8A.5 `86e69fa3d744593bbd1c102d6ff1713b94e75a3d` con el procedimiento habitual. Esta candidata carece de cambios de esquema. Conserva la migración `0017` y sus claves de idempotencia. Coordina clientes y renovación de credenciales si hubo un cambio de clave de firma durante el ensayo.
+
+## 15. Laboratorio y actualización autorizada para el cliente iOS operativo
+
+La rama iOS conserva la API 1.0.0 y extiende respuestas y filtros que usa la app. Para un laboratorio integrado, selecciona en Git el **SHA probado que contiene las extensiones de API**, descrito en [las pruebas iOS](IOS_PRUEBAS.md). La app se instala desde Xcode o TestFlight. El servidor ejecuta Django, MariaDB, Gunicorn y Nginx. Usa una instancia autorizada y una base distinta de la municipal para el recorrido sintético.
+
+### Inventario por SSH
+
+Obtén el host vigente y la huella SSH de la consola o de un administrador autorizado. Confirma DNS y certificado antes de asignar un origen a iOS. Los valores históricos de IP y dominio sirven para localizar recursos, sujetos a comprobación.
+
+```bash
+ssh -i ~/.ssh/CLAVE_DE_LA_INSTANCIA.pem ec2-user@HOST_EC2
+cd /var/www/negocio
+git status --short
+SGR_ANTERIOR=$(git rev-parse HEAD)
+printf 'SHA anterior: %s\n' "$SGR_ANTERIOR"
+df -h /var/www/negocio /var/backups
+python3.11 --version
+sudo systemctl is-active laserena nginx
+sudo systemctl show laserena -p FragmentPath -p DropInPaths -p WorkingDirectory
+sudo nginx -t
+.venv/bin/python manage.py showmigrations servicios
+```
+
+Si existen cambios locales sobre archivos versionados, regístralos y resuélvelos antes de cambiar de versión. Conserva un inventario privado de la unidad Gunicorn, configuraciones Nginx, certificados y permisos. Verifica que Gunicorn escuche en la interfaz local y Nginx sea el único punto público.
+
+### Respaldo coordinado
+
+Confirma la base que usas, el nombre de la cuenta de respaldo, el archivo privado de opciones y la huella del destinatario respaldada por el equipo. Amazon Linux 2023 requiere GnuPG completo cuando la variante mínima carece de `--trust-model`. Si ya tienes el paquete mínimo, usa `sudo dnf swap gnupg2-minimal gnupg2-full` mientras el servicio sigue activo. Conserva la clave privada de recuperación fuera de EC2.
+
+```bash
+read -r -p 'Base MariaDB de esta instalación: ' SGR_DB
+read -r -p 'Huella de la clave pública GPG autorizada: ' SGR_GPG
+sudo install -d -m 0700 /etc/sgr/gpg /var/backups/sgr
+sudo test -r /etc/sgr/mariadb-respaldo.cnf
+sudo gpg --homedir /etc/sgr/gpg --list-keys "$SGR_GPG"
+sudo mariadb --defaults-extra-file=/etc/sgr/mariadb-respaldo.cnf --database="$SGR_DB" -e 'SELECT 1'
+printf '%s' 'prueba SGR' | sudo gpg --homedir /etc/sgr/gpg --batch --trust-model always \
+  --recipient "$SGR_GPG" --output - --encrypt >/dev/null
+```
+
+Pausa todos los escritores, incluido Gunicorn. Con las comprobaciones aprobadas y dentro de la ventana acordada:
+
+```bash
+cd /var/www/negocio
+SGR_ID="previo-ios-$(date -u +%Y%m%dT%H%M%SZ)"
+SGR_PAQUETE="/var/backups/sgr/sgr-$SGR_ID.tar.gpg"
+sudo install -d -m 0755 /usr/local/libexec/sgr
+sudo install -m 0755 deploy/respaldo_sgr.py /usr/local/libexec/sgr/respaldo_sgr.py
+sudo systemctl stop laserena &&
+sudo env GNUPGHOME=/etc/sgr/gpg python3.11 /usr/local/libexec/sgr/respaldo_sgr.py crear \
+  --proyecto /var/www/negocio --destino /var/backups/sgr \
+  --opciones /etc/sgr/mariadb-respaldo.cnf --base "$SGR_DB" \
+  --nombre "$SGR_ID" --destinatario "$SGR_GPG" --revision "$SGR_ANTERIOR" &&
+test "$(sudo sha256sum "$SGR_PAQUETE" | cut -d ' ' -f1)" = "$(sudo cat "$SGR_PAQUETE.sha256")" &&
+printf 'Respaldo y SHA-256 válidos: %s\n' "$SGR_PAQUETE"
+```
+
+Esta copia contiene MariaDB, evidencias y la configuración de aplicación. Respalda Nginx, systemd y TLS con el procedimiento de la sección 2. Descifra y verifica el paquete desde la estación de recuperación y ensaya una restauración a otra base. Si falla el respaldo, recupera el servicio anterior con `sudo systemctl start laserena`. Si hubo escrituras después de una verificación, toma un respaldo actualizado con escritores pausados.
+
+### Código, migraciones y servicios
+
+```bash
+cd /var/www/negocio
+git fetch origin refs/heads/mejoras/etapa8b-ios:refs/remotes/origin/mejoras/etapa8b-ios
+read -r -p 'SHA completo aprobado para ensayo: ' SGR_CANDIDATA
+git merge-base --is-ancestor "$SGR_ANTERIOR" "$SGR_CANDIDATA" &&
+git merge-base --is-ancestor "$SGR_CANDIDATA" origin/mejoras/etapa8b-ios &&
+git diff --quiet && git diff --cached --quiet &&
+git switch --detach "$SGR_CANDIDATA"
+```
+
+Si cambiaron dependencias, conserva el entorno virtual anterior y prepara otro según la sección 3. Para instalar desde `requirements.txt` en ese entorno limpio, usa `.venv/bin/python -m pip install -r requirements.txt`. Comprueba Django, la lista de migraciones y las configuraciones antes de iniciar:
+
+```bash
+.venv/bin/python -m pip check &&
+.venv/bin/python manage.py check &&
+.venv/bin/python manage.py check --deploy &&
+.venv/bin/python manage.py makemigrations --check --dry-run &&
+.venv/bin/python manage.py spectacular --validate --fail-on-warn --file /tmp/sgr-ec2-openapi.yaml &&
+.venv/bin/python manage.py showmigrations servicios &&
+.venv/bin/python manage.py migrate --plan
+```
+
+Revisa en el archivo privado `.env` el dominio permitido, la conexión a la base, `DEBUG=False`, `HTTPS=True`, `MEDIA_X_ACCEL=false` cuando corresponde a la entrega probada, y `JWT_SIGNING_KEY` aleatoria de al menos 32 bytes e independiente de `SECRET_KEY`. Una rotación exige iniciar sesión otra vez. Conserva el certificado completo de TLS, las cabeceras del proxy y el límite de cuerpo Nginx de 6 MiB para admitir fotografías de hasta 5 MiB. El aviso HSTS de subdominios y precarga se ratifica según dominios autorizados. No conviertas el directorio de evidencias en estático público.
+
+Comprueba que el plan coincide con el ensayado. Desde perfiles corresponde aplicar 0017. Las migraciones 0015 y 0016 dependen de la revisión instalada. Esta extensión iOS de API no agrega migraciones.
+
+```bash
+.venv/bin/python manage.py migrate --noinput &&
+.venv/bin/python manage.py migrate --check &&
+.venv/bin/python manage.py collectstatic --noinput &&
+sudo nginx -t &&
+sudo systemctl start laserena &&
+sudo systemctl reload nginx &&
+sudo systemctl is-active laserena nginx
+```
+
+```bash
+read -r -p 'Dominio HTTPS autorizado: ' SGR_DOMINIO
+git rev-parse HEAD
+.venv/bin/python manage.py showmigrations servicios
+curl -fsS -o /dev/null -w 'Acceso: %{http_code}\n' "https://$SGR_DOMINIO/acceso/"
+curl -fsS -o /dev/null -w 'OpenAPI: %{http_code}\n' "https://$SGR_DOMINIO/api/esquema/"
+curl -sS -o /dev/null -w 'Evidencia sin JWT: %{http_code}\n' "https://$SGR_DOMINIO/api/evidencias/1/archivo/"
+```
+
+Espera 401 para la última comprobación. Con datos de ensayo valida que un usuario autorizado reciba la misma fotografía por web y JWT, que otro territorio reciba 404, que se preserve el tipo real, y que un cuerpo superior al límite reciba 413 del proxy. En Xcode configura ese origen HTTPS y sigue el [recorrido funcional](manuales/APLICACION_IOS.md). La aprobación funcional de la instalación es independiente de la regresión automatizada.
+
+### Recuperación
+
+Guarda el SHA anterior, nuevo, plan, respaldo e inventario. Ante fallo después de migrar, conserva logs y estado de base sin compartir contraseñas o datos personales. Desde etapa 8A, estas extensiones son aditivas. Puede revertirse el código anterior conservando 0017 y sus columnas nulas si el ensayo confirma esa combinación. Recupera el entorno anterior si cambiaste dependencias.
+
+```bash
+sudo systemctl stop laserena
+git switch --detach "$SGR_ANTERIOR" &&
+.venv/bin/python manage.py check &&
+.venv/bin/python manage.py collectstatic --noinput &&
+sudo nginx -t &&
+sudo systemctl start laserena &&
+sudo systemctl reload nginx &&
+sudo systemctl is-active laserena nginx
+```
+
+Para cambios de esquema incompatibles, restaura el respaldo verificado en una base y directorio separados. Concilia las escrituras realizadas después del respaldo antes de cambiar la base activa. Aplica el [procedimiento de recuperación](OPERACION_SGR.md#recuperación) con aprobación del responsable de datos.

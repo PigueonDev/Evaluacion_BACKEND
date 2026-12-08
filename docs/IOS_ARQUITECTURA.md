@@ -28,3 +28,9 @@ Se agrupan archivos por responsabilidad actual. Un módulo operativo nuevo puede
 El escudo se empaqueta desde el [recurso institucional original](../static/img/escudo_la_serena.png). El rojo de la interfaz clara se basa en la [hoja de estilos web](../static/css/estilos.css) y su variante clara mantiene contraste con fondos oscuros. La interfaz usa español de Chile, tamaño de texto del sistema, etiquetas para VoiceOver, foco de navegación nativo y semáforos identificados con texto. La revisión con VoiceOver y tamaños máximos de Dynamic Type en un dispositivo físico queda pendiente.
 
 [Configuración y ejecución](IOS_MANUAL_DESARROLLO.md)
+
+## Flujos operativos
+
+`SGR/Core/OperationsRepository.swift` extiende la sesión autenticada con consultas y escrituras. La misma renovación de JWT y el mismo control de generación protegen cada petición. Los modelos operativos viven en `SGR/Domain/Operations.swift`. Las vistas de Tubo, actividades, fotografía y aprobación se agrupan en `SGR/Features/Operations/`. Las páginas validan el origen y la ruta antes de seguir `siguiente`.
+
+Se conserva un estado acotado por pantalla con selección de catálogos, carga, confirmación del servidor y errores tipados. Los permisos de navegación salen de `/api/yo/` y las decisiones de revisión salen de las bandejas. La API vuelve a comprobar estado, ámbito y titularidad al ejecutar la escritura. No se recalculan metas ni semáforos en el teléfono.
