@@ -240,3 +240,7 @@ Rutas de negocio del esquema OpenAPI. El contrato HTTP detallado y las respuesta
 | `/api/usuarios/` | `GET`, `POST` |
 | `/api/usuarios/{id}/` | `GET`, `PUT`, `DELETE` |
 | `/api/yo/` | `GET` |
+
+## Candidata de integración REST
+
+La API 1.0.0 publica el [esquema generado](openapi/sgr-api.yaml), que se compara en pruebas con el esquema servido. Consulta la [trazabilidad](TRAZABILIDAD_API_MOVIL.md) para las operaciones y la [guía de integración](INTEGRACION_CLIENTES_MOVILES.md) para los flujos iOS y Android. La [entrega provisional](ENTREGA_API_MOVIL.md) identifica las validaciones pendientes.

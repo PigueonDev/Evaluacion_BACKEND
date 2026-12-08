@@ -1,0 +1,79 @@
+name: Validación API SGR
+on:
+  push:
+    branches: [mejoras/etapa8a-api-movil]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    env:
+      DB_ENGINE: sqlite
+      DEBUG: "True"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: |
+          python -m pip check
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+          python manage.py spectacular --validate --fail-on-warn --file "$RUNNER_TEMP/sgr-api.yaml"
+          python manage.py test --noinput
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sgr-openapi
+          path: ${{ runner.temp }}/sgr-api.yaml
+
+  mariadb:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: mariadb:11.4
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
+          MARIADB_ROOT_HOST: localhost
+          MARIADB_DATABASE: sgr_ci
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      DEBUG: "True"
+      DB_ENGINE: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: ${{ job.services.db.ports[3306] }}
+      DB_NAME: sgr_ci
+      DB_USER: sgr_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Autorizar la base descartable de Django
+        env:
+          CONTENEDOR: ${{ job.services.db.id }}
+        run: |
+          clave=$(python -c 'import secrets; print(secrets.token_hex(24))')
+          echo "::add-mask::$clave"
+          docker exec -i "$CONTENEDOR" mariadb -uroot <<SQL
+          CREATE USER 'sgr_ci'@'%' IDENTIFIED BY '$clave';
+          GRANT ALL ON sgr_ci.* TO 'sgr_ci'@'%';
+          GRANT ALL ON test_sgr_ci.* TO 'sgr_ci'@'%';
+          SQL
+          echo "DB_PASSWORD=$clave" >> "$GITHUB_ENV"
+      - run: |
+          python manage.py migrate --noinput
+          python manage.py migrate servicios 0016 --noinput
+          python manage.py migrate servicios 0017 --noinput
+          python manage.py test --noinput

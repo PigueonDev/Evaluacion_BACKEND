@@ -367,3 +367,9 @@ Base GitHub `7a214f25dd67db706fea8fa13f229ab10161f105` en `mejoras/etapa8a-api-m
 | `AUDITORIA_SGR.md`, `docs/API_MOVIL.md`, `docs/PRUEBAS_API_MOVIL.md`, `docs/DESPLIEGUE_EC2.md` | Resultados, contratos, inventario y rollback. |
 
 La línea base SQLite tuvo 274 aprobadas y una omitida. Aprobaron las 12 pruebas nuevas. La regresión final registró 286 aprobadas y una omitida entre 287 casos, sin fallos ni errores. Django y OpenAPI aprobaron sus comprobaciones. MariaDB sigue pendiente por `OperationalError 2003 / WinError 10013`. No hay migraciones nuevas. Se preservan los pendientes operativos de 8A.3 y la ratificación de Verificador y Usuario de Consulta.
+
+## Etapas 8A.6, 8A.7 y 8A.8 · Candidata REST provisional
+
+Se agregó el contrato generado y versionado de API 1.0.0, con 61 operaciones canónicas trazables. La revisión corrigió la documentación de las respuestas JWT y añadió `Cache-Control: private, no-store` y avisos de despliegue sobre la clave de firma. La prueba integrada recorre autenticación, catálogos, compromiso, tareas, foto, reintento, descarga, aislamiento, revisión, indicador, auditoría y revocación.
+
+SQLite: línea base de 287 casos con 286 aprobados. Candidata de 290 casos con 289 aprobados. Ambas tuvieron una omisión por bloqueo de fila y cero fallos o errores. Pasó la reversión y reaplicación SQLite de 0017. MariaDB y proxy Linux continúan pendientes, así como el escaneo de dependencias. [Seguridad](docs/SEGURIDAD_API_MOVIL.md) · [Manifiesto y rollback](docs/ENTREGA_API_MOVIL.md)

@@ -117,3 +117,30 @@ La línea base y la regresión completa usaron un hasher rápido solo en el proc
 Con `CaptureQueriesContext`, funcionarios mantuvo **4 consultas** con 4 y 24 fichas, y la bandeja de actividades mantuvo **9 consultas** con 1 y 20 actividades. Son recuentos bajo SQLite, sin medición de latencia.
 
 Se verificó que un traslado se atribuye a la delegación vigente al consultar un trimestre cerrado. Una ficha desactivada deja de sumar al colectivo, igual que el panel, y conserva el detalle histórico que usa el informe. Congelar el resultado por delegación de origen requiere una definición municipal y una fuente histórica de adscripción y altas. La etapa conserva las reglas vigentes.
+
+## Etapas 8A.6 a 8A.8 · Verificación de la candidata
+
+| Ejecución | Resultado observado |
+| --- | --- |
+| Línea base `86e69fa3d744593bbd1c102d6ff1713b94e75a3d` | SQLite: 287 ejecutadas, 286 aprobadas, 1 omitida por bloqueo de fila, 0 fallos o errores. |
+| Candidata | SQLite: 290 ejecutadas, 289 aprobadas, 1 omitida por bloqueo de fila, 0 fallos o errores. |
+| Pruebas nuevas | Tres aprobadas: flujo completo y aislamiento, contrato servido frente al YAML y acceso anónimo o token inválido, y avisos de clave JWT. |
+| Comprobaciones | `pip check`, `check`, `makemigrations --check --dry-run` y `spectacular --validate --fail-on-warn` satisfactorios. |
+| Migraciones | Base SQLite temporal migrada completa y reversión y reaplicación de `servicios.0017`. |
+| MariaDB local | `DB_ENGINE=mysql DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=sgr_rc_sintetica DB_USER=sgr_rc_sintetica python manage.py test api.tests_candidata --noinput` falló al conectar, antes de crear la base, con `OperationalError 2003 / WinError 10013`. |
+| Linux y dependencias | WSL informa que Linux no está instalado. Docker, Podman, MariaDB y Nginx ausentes de las herramientas disponibles. `pip-audit` no instalado y `pip index versions pip-audit --timeout 3 --retries 0` no encontró distribución. |
+
+Entorno Windows, Python 3.14, SQLite temporal, hasher rápido solo en el proceso de regresión. Medición de una pasada de `api.tests_candidata.CandidataMovilTest.test_flujo_completo_con_auditoria_y_ambito` con cuatro fichas, un período, una meta, un compromiso, una actividad, una tarea y una imagen diminuta. Se mide la latencia dentro del cliente de pruebas Django, incluida la lectura de la descarga. Se excluye la red y la latencia de proxy.
+
+| Operación | SQL | ms | Bytes de respuesta |
+| --- | ---: | ---: | ---: |
+| Catálogo de ítems | 7 | 15.0 | 170 |
+| Alta de compromiso | 32 | 26.3 | 389 |
+| Carga multipart | 19 | 81.4 | 214 |
+| Descarga privada | 6 | 13.5 | 78 |
+| Bandeja | 9 | 14.7 | 337 |
+| Indicador personal | 13 | 25.4 | 1186 |
+| Indicador colectivo | 12 | 25.1 | 570 |
+| Notificaciones | 16 | 25.4 | 252 |
+
+Los tamaños de fotos reales, la latencia bajo carga y MariaDB requieren ensayos independientes. Para reproducir la suite dirigida: `python manage.py test api.tests_candidata --noinput` en SQLite u otro motor de ensayo. El esquema se regenera con `python manage.py spectacular --validate --fail-on-warn --file docs/openapi/sgr-api.yaml`.

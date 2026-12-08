@@ -502,3 +502,11 @@ Para rollback, usar el procedimiento de código de la sección 7 con el SHA exac
 La etapa usa las tablas existentes. Descargar únicamente la revisión aprobada y ejecutar las comprobaciones de la sección anterior. Ensayar en MariaDB descartable el vínculo entre catálogos y formularios, las bandejas por rol y los controles de calendario con datos sintéticos. En una copia operativa, verificar que el proxy entregue los encabezados de no almacenamiento y que los POST existentes sigan aplicando sus transacciones y controles.
 
 Para rollback, restaurar el SHA previo de 8A.4 mediante el procedimiento de la sección 7. La etapa carece de migraciones y el rollback de código conserva las revisiones, auditorías y registros existentes. Durante el rollback, usar para los clientes el inventario de rutas de la revisión que quedó instalada.
+
+## Ensayo de la candidata REST y rollback
+
+En Linux aislado, prepara una MariaDB descartable y concede acceso a la cuenta de pruebas solo en la base de ensayo y su base `test_`. Ejecuta `migrate`, revierte `servicios` a `0016`, reaplica `0017` y ejecuta pruebas dirigidas y regresión completa con `DB_ENGINE=mysql`. Registra especialmente la prueba de bloqueo de filas.
+
+Con Gunicorn y Nginx de laboratorio ejecuta `nginx -t`, verifica estáticos, Swagger y ReDoc, y repite descargas autorizadas con `MEDIA_X_ACCEL=false` y `true`. Observa que el proxy entregue los bytes y que el acceso anónimo, cruzado o directo al alias interno quede denegado. Comprueba permisos, enlaces, TLS y rechazo por tamaño. Usa `check --deploy` con secretos sintéticos separados. Los resultados locales solo prueban FileResponse y el encabezado de entrega delegada.
+
+El rollback restaura el SHA de 8A.5 `86e69fa3d744593bbd1c102d6ff1713b94e75a3d` con el procedimiento habitual. Esta candidata carece de cambios de esquema. Conserva la migración `0017` y sus claves de idempotencia. Coordina clientes y renovación de credenciales si hubo un cambio de clave de firma durante el ensayo.
