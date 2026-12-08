@@ -1,0 +1,3 @@
+// Configura producción después de la autorización de entrega.
+SGR_BASE_URL =
+#include? "Produccion.local.xcconfig"

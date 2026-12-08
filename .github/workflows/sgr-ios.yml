@@ -1,0 +1,45 @@
+name: SGR iOS
+on:
+  push:
+    branches: [mejoras/etapa8b-ios]
+    paths: ["mobile/ios/**", ".github/workflows/sgr-ios.yml", "static/img/escudo_la_serena.png"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulador:
+    runs-on: macos-15
+    timeout-minutes: 28
+    defaults:
+      run:
+        working-directory: mobile/ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generar proyecto nativo
+        run: |
+          xcodebuild -version
+          swift --version
+          xcodebuild -showsdks
+          brew install xcodegen
+          xcodegen --version
+          xcodegen generate
+          xcodebuild -list -project SGR.xcodeproj
+      - name: Seleccionar iPhone instalado
+        run: |
+          udid=$(xcrun simctl list devices booted -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next((a["udid"] for r,v in d.items() if ".iOS-" in r for a in v if a["name"].startswith("iPhone") and a.get("isAvailable")), ""))')
+          if [ -z "$udid" ]; then
+            udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next((a["udid"] for r,v in reversed(list(d.items())) if ".iOS-" in r for a in v if a["name"].startswith("iPhone") and a.get("isAvailable")), ""))')
+          fi
+          test -n "$udid"
+          echo "SGR_SIMULATOR=$udid" >> "$GITHUB_ENV"
+      - name: Compilar y probar en simulador
+        run: |
+          xcodebuild test -project SGR.xcodeproj -scheme SGR-Ensayo \
+            -destination "platform=iOS Simulator,id=$SGR_SIMULATOR" \
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
+      - name: Compilar configuración de producción sin firma
+        run: |
+          xcodebuild build -project SGR.xcodeproj -scheme SGR-Produccion \
+            -configuration Produccion -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO

@@ -375,3 +375,11 @@ Se agregó el contrato generado y versionado de API 1.0.0, con 61 operaciones ca
 SQLite: línea base de 287 casos con 286 aprobados. Candidata de 290 casos con 289 aprobados. Ambas tuvieron una omisión por bloqueo de fila y cero fallos o errores. Pasó la reversión y reaplicación SQLite de 0017. [Seguridad](docs/SEGURIDAD_API_MOVIL.md) · [Manifiesto y rollback](docs/ENTREGA_API_MOVIL.md)
 
 La validación posterior en GitHub Actions aprobó 290 pruebas en MariaDB 11.4.14, sin omisiones, y el ciclo de reversión y reaplicación de 0017. El resultado corresponde al SHA `c5ab60f6dbfd0962d951ae2eb3a4870e9a83403e` en un entorno descartable. Sigue pendiente la validación efectiva del proxy Linux y el escaneo de vulnerabilidades de dependencias. [Resultado de CI](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48022729513)
+  
+## Etapa 8B.1–8B.3 · Cliente iOS SGR
+
+La rama iOS parte de la candidata REST documental ef17ffc8cb9dc804d06e5a66afebbe121479baa8. El backend sigue en su rama independiente. La base SQLite pasó con 289 aprobadas y una omitida. La validación REST en GitHub Actions 48022729513 corresponde al SHA de código c5ab60f6dbfd0962d951ae2eb3a4870e9a83403e.
+
+Cliente nativo SwiftUI, iOS 16, MVVM, URLSession y Codable. Incluye Keychain, autenticación JWT con rotación coordinada, panel, avisos paginados, perfil y cierre de sesión. Módulos de escritura y evidencias pendientes de etapas posteriores. Los DTO y permisos proceden del contrato REST; la app no calcula los indicadores.
+
+El proyecto Xcode es generado desde project.yml. Windows carece de Xcode y simulador. La compilación y las pruebas de interfaz se verifican mediante el workflow macOS y se documentan en IOS_PRUEBAS.md.

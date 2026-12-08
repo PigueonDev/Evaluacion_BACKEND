@@ -1,0 +1,4 @@
+// Configura la URL de ensayo en el archivo local ignorado.
+SGR_BASE_URL =
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) DEBUG
+#include? "Ensayo.local.xcconfig"

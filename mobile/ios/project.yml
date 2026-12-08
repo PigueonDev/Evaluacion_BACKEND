@@ -1,0 +1,69 @@
+name: SGR
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  developmentLanguage: es
+configs:
+  Ensayo: debug
+  Produccion: release
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: YES
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  SGR:
+    type: application
+    platform: iOS
+    sources:
+      - SGR
+      - path: ../../static/img/escudo_la_serena.png
+        buildPhase: resources
+    configFiles:
+      Ensayo: Config/Ensayo.xcconfig
+      Produccion: Config/Produccion.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cl.sgr.integracion.ios
+        INFOPLIST_KEY_CFBundleDisplayName: SGR
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_FILE: Config/Info.plist
+        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: "0.1.0"
+  SGRTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [SGRTests]
+    dependencies:
+      - target: SGR
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cl.sgr.integracion.ios.tests
+  SGRUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [SGRUITests]
+    dependencies:
+      - target: SGR
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cl.sgr.integracion.ios.uitests
+        TEST_TARGET_NAME: SGR
+schemes:
+  SGR-Ensayo:
+    build:
+      targets:
+        SGR: all
+    run:
+      config: Ensayo
+    test:
+      config: Ensayo
+      targets: [SGRTests, SGRUITests]
+  SGR-Produccion:
+    build:
+      targets:
+        SGR: all
+    run:
+      config: Produccion
+    archive:
+      config: Produccion

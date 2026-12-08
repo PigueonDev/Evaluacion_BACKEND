@@ -1,0 +1,6 @@
+*.local.xcconfig
+SGR.xcodeproj/
+DerivedData/
+*.xcresult
+xcuserdata/
+.DS_Store
