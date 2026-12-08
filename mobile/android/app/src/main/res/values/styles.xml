@@ -1,11 +1,14 @@
 <resources>
     <string name="app_name">SGR La Serena</string>
-    <style name="Theme.Sgr" parent="android:style/Theme.Material.Light.NoActionBar">
+    <style name="Theme.Sgr.Base" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#982321</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowBackground">#F8F5F2</item>
         <item name="android:windowSoftInputMode">adjustResize</item>
     </style>
+    <style name="Theme.Sgr" parent="Theme.Sgr.Base" />
+    <string name="choose_officer">Elegir responsable</string>
+    <string name="choose_item">Elegir ítem</string>
+    <string name="photo_prepared">Fotografía preparada para envío.</string>
 </resources>

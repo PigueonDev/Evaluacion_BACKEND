@@ -291,7 +291,7 @@ public final class MainActivity extends Activity {
                 owner[0] = row.optInt("id");
                 owner[1] = 0;
                 delegation.setText(row.optString("nombre"));
-                responsible.setText("Elegir responsable");
+                responsible.setText(R.string.choose_officer);
             }));
             responsible.setOnClickListener(v -> {
                 if (owner[0] == 0) { showError("Elige una delegación."); return; }
@@ -341,7 +341,7 @@ public final class MainActivity extends Activity {
             official.setOnClickListener(v -> pick("/api/catalogos/funcionarios/", "Funcionario", row -> {
                 selected[0] = row.optInt("id");
                 selected[1] = 0;
-                item.setText("Elegir ítem");
+                item.setText(R.string.choose_item);
                 official.setText(row.optString("nombre"));
             }));
         }
@@ -501,7 +501,7 @@ public final class MainActivity extends Activity {
             if (cameraFile != null) cameraPath = null;
             pendingUpload = null;
             jpeg = bytes;
-            photoStatus.setText("Fotografía preparada para envío.");
+            photoStatus.setText(R.string.photo_prepared);
             if (evidencePreview != null) content.removeView(evidencePreview);
             evidencePreview = picture(Photos.preview(bytes));
         });
