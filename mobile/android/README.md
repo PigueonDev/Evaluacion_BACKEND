@@ -4,7 +4,7 @@ Cliente nativo para Android 8.0 (API 26) o superior. Usa Java 17, vistas Android
 
 ## Instalar en un teléfono de prueba
 
-1. Descarga **sgr-android-ensayo** desde la ejecución de [GitHub Actions](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/workflows/sgr-android.yml). Descomprime y abre `app-debug.apk`. Android puede pedir permiso para instalar desde esa aplicación. También puedes usar ADB desde un equipo autorizado:
+1. Descarga **sgr-android-ensayo** desde [la compilación de ensayo](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48171053620/artifacts/16221503110) o desde una ejecución reciente de [GitHub Actions](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/workflows/sgr-android.yml). Descomprime y abre `app-debug.apk`. Android puede pedir permiso para instalar desde esa aplicación. También puedes usar ADB desde un equipo autorizado:
 
    ```bash
    adb devices
