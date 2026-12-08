@@ -4,6 +4,7 @@ struct RootView: View {
     @ObservedObject var model: AppModel
     @State private var username = ""
     @State private var password = ""
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(spacing: 0) {
@@ -57,16 +58,27 @@ struct RootView: View {
                                 Task { await model.login(username: username.trimmingCharacters(in: .whitespacesAndNewlines), password: secret) }
                             }
                             .frame(minHeight: 44)
-                            .disabled(model.busy || password.isEmpty || username.trimmingCharacters(in: .whitespaces).isEmpty)
+                            .disabled(model.busy || model.cleanupPending || password.isEmpty || username.trimmingCharacters(in: .whitespaces).isEmpty)
                             .accessibilityIdentifier("login.submit")
                             if model.busy { ProgressView("Conectando…") }
                             if let error = model.error { ErrorLabel(message: error) }
+                            if model.canRetryRestore {
+                                Button("Recuperar sesión") { Task { await model.restore(retry: true) } }
+                                    .disabled(model.busy)
+                            }
+                            if model.cleanupPending {
+                                Button("Reintentar cierre de sesión") { Task { await model.logout() } }
+                                    .disabled(model.busy)
+                            }
                         }
                     }
                     .navigationTitle("SGR")
                 }
             }
         }
+        .tint(colorScheme == .dark
+              ? Color(red: 1, green: 0.62, blue: 0.62)
+              : Color(red: 0.71, green: 0, blue: 0))
         .task { await model.restore() }
         .onChange(of: model.profile?.usuario) { value in
             if value == nil { username = ""; password = "" }
@@ -97,6 +109,14 @@ struct DashboardView: View {
                     ForEach(model.periods) { Text($0.nombre).tag(Optional($0.id)) }
                 }
             }
+            if model.loadingPeriods { ProgressView("Cargando períodos…") }
+            if let error = model.periodsError {
+                ErrorLabel(message: error)
+                Button("Reintentar períodos") { Task { await model.loadPeriods(more: model.nextPeriod != nil) } }
+            } else if model.nextPeriod != nil {
+                Button("Cargar más períodos") { Task { await model.loadPeriods(more: true) } }
+                    .disabled(model.loadingPeriods)
+            }
             if model.loadingDashboard { ProgressView("Cargando cumplimiento…") }
             if let error = model.dashboardError {
                 ErrorLabel(message: error)
@@ -104,9 +124,18 @@ struct DashboardView: View {
             }
             if let dashboard = model.dashboard { summary(dashboard) }
             if let personal = model.personal { summary(personal) }
+            if let error = model.personalError {
+                Section("Cumplimiento personal") {
+                    ErrorLabel(message: error)
+                    Button("Reintentar indicador personal") {
+                        Task { await model.loadDashboard(period: model.selectedPeriod) }
+                    }
+                }
+            }
         }
         .navigationTitle("Panel")
         .task { if model.dashboard == nil { await model.loadDashboard(period: model.selectedPeriod) } }
+        .task { if model.periods.isEmpty { await model.loadPeriods() } }
         .refreshable { await model.loadDashboard(period: model.selectedPeriod) }
     }
 

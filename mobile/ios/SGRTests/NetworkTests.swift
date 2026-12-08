@@ -37,7 +37,7 @@ final class NetworkTests: XCTestCase {
         let session = URLSession(configuration: config, delegate: BlockRedirects(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         let api = try APIClient(base: XCTUnwrap(URL(string: "https://sgr-test.invalid")), transport: TestTransport(session: session))
-        let cases: [(Int, APIError)] = [(403, .denied), (404, .missing), (409, .conflict), (413, .tooLarge),
+        let cases: [(Int, APIError)] = [(400, .invalidRequest), (403, .denied), (404, .missing), (409, .conflict), (413, .tooLarge),
                                          (415, .unsupported), (429, .limited("2")), (503, .temporary)]
         for (status, expected) in cases {
             do { _ = try await api.send("/api/qa/\(status)"); XCTFail("Estado inesperado") }
@@ -54,11 +54,24 @@ final class NetworkTests: XCTestCase {
         catch { XCTAssertTrue(error is CancellationError) }
     }
 
+    func testJWTRejectsMissingOrWhitespaceCredentials() throws {
+        for json in [#"{"access":"","refresh":"r"}"#, #"{"access":"a","refresh":"r r"}"#, #"{"access":"a"}"#] {
+            XCTAssertThrowsError(try JSONDecoder().decode(Tokens.self, from: Data(json.utf8)).validated())
+        }
+    }
+
     func testOptionalPageAndPersonalConfiguration() throws {
         let json = #"{"total":1,"siguiente":null,"anterior":null,"resultados":[{"id":1,"nombre":"QA","fecha_inicio":"2026-01-01","fecha_termino":"2026-03-31","estado":"cerrado"}]}"#
         let page = try JSONDecoder().decode(Page<Period>.self, from: Data(json.utf8))
         XCTAssertNil(page.anterior)
         XCTAssertNil(page.siguiente)
         XCTAssertEqual(page.resultados.first?.fecha_termino, "2026-03-31")
+        let jsonPanel = #"{"periodo":{"id":1,"nombre":"QA","fecha_inicio":"2026-01-01","fecha_termino":"2026-03-31","estado":"cerrado"},"total":null,"esperado":"50.0125","semaforo":"sin_metas","configuracion":"sin_metas","suma_ponderadores":null,"items_faltantes":[]}"#
+        guard case .personal(let personal) = try JSONDecoder().decode(Dashboard.self, from: Data(jsonPanel.utf8))
+        else { return XCTFail("Indicador personal esperado") }
+        XCTAssertNil(personal.total)
+        XCTAssertNil(personal.suma_ponderadores)
+        XCTAssertEqual(personal.esperado.value, Decimal(string: "50.0125"))
+        XCTAssertEqual(personal.semaforo.label, "Sin metas")
     }
 }

@@ -1,12 +1,13 @@
 import Foundation
 
 enum APIError: Error, Equatable, LocalizedError {
-    case configuration, unsafeURL, credentials, expired, denied, missing, conflict
+    case configuration, unsafeURL, invalidRequest, credentials, expired, denied, missing, conflict
     case tooLarge, unsupported, limited(String?), offline, temporary, unexpected, invalidResponse
 
     var errorDescription: String? {
         switch self {
-        case .configuration: return "Configura la URL HTTPS del entorno de ensayo."
+        case .configuration: return "Configura la URL HTTPS del entorno seleccionado."
+        case .invalidRequest: return "El servidor rechazó la solicitud."
         case .unsafeURL: return "La dirección no pertenece al servidor autorizado."
         case .credentials: return "Revisa tu usuario y contraseña."
         case .expired: return "Tu sesión expiró. Inicia sesión nuevamente."
@@ -120,6 +121,7 @@ struct APIClient {
               token: String? = nil, body: Data? = nil, contentType: String = "application/json",
               accept: String = "application/json", ifMatch: String? = nil,
               idempotencyKey: UUID? = nil) async throws -> HTTPResponse {
+        try Task.checkCancellation()
         let url = try resolve(path, query: query)
         var request = URLRequest(url: url)
         request.httpMethod = method.rawValue
@@ -137,6 +139,7 @@ struct APIClient {
             switch http.statusCode {
             case 200..<300: return HTTPResponse(data: bytes, metadata: http)
             case 300..<400: throw APIError.unsafeURL
+            case 400: throw APIError.invalidRequest
             case 401: throw APIError.expired
             case 403: throw APIError.denied
             case 404: throw APIError.missing

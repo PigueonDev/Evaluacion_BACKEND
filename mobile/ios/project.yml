@@ -30,6 +30,9 @@ targets:
         INFOPLIST_FILE: Config/Info.plist
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: "0.1.0"
+      configs:
+        Ensayo:
+          PRODUCT_BUNDLE_IDENTIFIER: cl.sgr.integracion.ios.ensayo
   SGRTests:
     type: bundle.unit-test
     platform: iOS

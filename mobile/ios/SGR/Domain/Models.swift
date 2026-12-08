@@ -12,6 +12,13 @@ struct Refresh: Encodable {
 struct Tokens: Codable, Equatable, Sendable {
     let access: String
     let refresh: String
+
+    func validated() throws -> Tokens {
+        guard [access, refresh].allSatisfy({ !$0.isEmpty && !$0.unicodeScalars.contains(where: {
+            CharacterSet.whitespacesAndNewlines.union(.controlCharacters).contains($0)
+        }) }) else { throw APIError.invalidResponse }
+        return self
+    }
 }
 
 struct Profile: Decodable, Sendable {

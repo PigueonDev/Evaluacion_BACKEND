@@ -12,6 +12,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var loadingDashboard = false
     @Published private(set) var dashboardError: String?
     @Published private(set) var noticesError: String?
+    @Published private(set) var personalError: String?
+    @Published private(set) var periodsError: String?
+    @Published private(set) var loadingPeriods = false
+    @Published private(set) var nextPeriod: String?
+    @Published private(set) var canRetryRestore = false
+    @Published private(set) var cleanupPending = false
     @Published private(set) var loadingNotices = false
     @Published private(set) var next: String?
     @Published private(set) var selectedPeriod: Int?
@@ -26,8 +32,10 @@ final class AppModel: ObservableObject {
         self.isDemo = isDemo
     }
 
-    func restore() async {
-        guard !restored, !busy else { return }
+    func restore(retry: Bool = false) async {
+        guard (!restored || retry), !busy, !cleanupPending else { return }
+        canRetryRestore = false
+        error = nil
         restored = true
         guard let repository else {
             error = APIError.configuration.localizedDescription
@@ -41,11 +49,18 @@ final class AppModel: ObservableObject {
             if current == sessionGeneration { profile = restoredProfile }
         } catch is CancellationError {
             restored = false
-        } catch { handle(error, current: current) }
+        } catch {
+            guard current == sessionGeneration else { return }
+            switch error as? APIError {
+            case .offline, .temporary, .limited, .unexpected: canRetryRestore = true
+            default: break
+            }
+            handle(error, current: current)
+        }
     }
 
     func login(username: String, password: String) async {
-        guard !busy else { return }
+        guard !busy, !cleanupPending else { return }
         guard let repository else { error = APIError.configuration.localizedDescription; return }
         clearPrivate()
         restored = true
@@ -59,11 +74,17 @@ final class AppModel: ObservableObject {
     }
 
     func logout() async {
+        guard !busy else { return }
         clearPrivate()
         busy = true
         defer { busy = false }
-        do { try await repository?.signOut() }
-        catch { self.error = "No se pudo confirmar el borrado de credenciales. Vuelve a intentar el cierre desde la app." }
+        do {
+            try await repository?.signOut()
+            cleanupPending = false
+        } catch {
+            cleanupPending = true
+            self.error = "No se pudo confirmar el borrado de credenciales. Reintenta el cierre de sesión."
+        }
     }
 
     func loadDashboard(period: Int? = nil) async {
@@ -75,6 +96,7 @@ final class AppModel: ObservableObject {
         dashboard = nil
         personal = nil
         dashboardError = nil
+        personalError = nil
         loadingDashboard = true
         defer { if request == dashboardGeneration { loadingDashboard = false } }
         do {
@@ -84,20 +106,47 @@ final class AppModel: ObservableObject {
             // A collective result describes this session's scope, not a guessed role.
             // The server decides whether a personal result exists for the same session.
             if case .collective = main {
-                let own: Dashboard?
-                do { own = try await repository.personal(period: period) }
-                catch APIError.missing { own = nil }
-                catch APIError.denied { own = nil }
-                guard request == dashboardGeneration, current == sessionGeneration else { return }
-                personal = own
+                do {
+                    let own = try await repository.personal(period: period)
+                    guard request == dashboardGeneration, current == sessionGeneration else { return }
+                    personal = own
+                } catch APIError.missing {
+                    return
+                } catch APIError.denied {
+                    return
+                } catch is CancellationError {
+                    return
+                } catch {
+                    guard request == dashboardGeneration, current == sessionGeneration else { return }
+                    if error as? APIError == .expired { throw error }
+                    personalError = error.localizedDescription
+                }
             }
-            let available = try await repository.periods()
-            guard request == dashboardGeneration, current == sessionGeneration else { return }
-            periods = available.resultados
         } catch is CancellationError {} catch {
             guard current == sessionGeneration, request == dashboardGeneration else { return }
             if error as? APIError == .expired { handle(error, current: current) }
-            else { dashboardError = error.localizedDescription }
+            else if error as? APIError == .missing {
+                dashboardError = "No hay un indicador disponible para el período."
+            } else { dashboardError = error.localizedDescription }
+        }
+    }
+
+    func loadPeriods(more: Bool = false) async {
+        guard let repository, profile != nil, !loadingPeriods, !more || nextPeriod != nil else { return }
+        let current = sessionGeneration
+        loadingPeriods = true
+        periodsError = nil
+        defer { if current == sessionGeneration { loadingPeriods = false } }
+        do {
+            let page = try await repository.periods(next: more ? nextPeriod : nil)
+            guard current == sessionGeneration else { return }
+            var seen = Set<Int>()
+            periods = ((more ? periods : []) + page.resultados).filter { seen.insert($0.id).inserted }
+            nextPeriod = page.siguiente
+        } catch is CancellationError {} catch {
+            guard current == sessionGeneration else { return }
+            if error as? APIError == .expired { handle(error, current: current) }
+            else { periodsError = error.localizedDescription }
         }
     }
 
@@ -135,6 +184,11 @@ final class AppModel: ObservableObject {
         periods = []
         notices = []
         next = nil
+        nextPeriod = nil
+        canRetryRestore = false
+        loadingPeriods = false
+        periodsError = nil
+        personalError = nil
         selectedPeriod = nil
         loadingNotices = false
         loadingDashboard = false

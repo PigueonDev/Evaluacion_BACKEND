@@ -17,6 +17,7 @@ final class SGRUITests: XCTestCase {
         password.typeText("sintetica")
         submit.tap()
         XCTAssertTrue(app.navigationBars["Panel"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Configuración incompleta"].exists)
         app.tabBars.buttons["Avisos"].tap()
         XCTAssertTrue(app.staticTexts["No hay avisos para mostrar."].waitForExistence(timeout: 8))
         app.tabBars.buttons["Perfil"].tap()

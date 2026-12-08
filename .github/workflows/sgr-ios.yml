@@ -19,9 +19,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Generar proyecto nativo
         run: |
-          xcodebuild -version
-          swift --version
-          xcodebuild -showsdks
+          {
+            echo '### Entorno iOS'
+            echo
+            echo '```text'
+            xcodebuild -version
+            swift --version
+            xcodebuild -showsdks
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
           brew install xcodegen
           xcodegen --version
           xcodegen generate
@@ -34,12 +40,31 @@ jobs:
           fi
           test -n "$udid"
           echo "SGR_SIMULATOR=$udid" >> "$GITHUB_ENV"
+          xcrun simctl list devices available | grep -F "$udid" >> "$GITHUB_STEP_SUMMARY"
       - name: Compilar y probar en simulador
         run: |
           xcodebuild test -project SGR.xcodeproj -scheme SGR-Ensayo \
             -destination "platform=iOS Simulator,id=$SGR_SIMULATOR" \
-            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/SGR.xcresult" CODE_SIGNING_ALLOWED=NO
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/SGR.xcresult" \
+            | python3 -c 'import json,sys; s=json.load(sys.stdin); print("XCTest/XCUITest:", s["totalTestCount"], "totales,", s["passedTests"], "aprobadas,", s["failedTests"], "fallidas,", s["skippedTests"], "omitidas.")' \
+            | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Compilar configuración de producción sin firma
         run: |
           xcodebuild build -project SGR.xcodeproj -scheme SGR-Produccion \
-            -configuration Produccion -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+            -configuration Produccion -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/SGRProduction" CODE_SIGNING_ALLOWED=NO
+      - name: Comprobar paquete con valores de CI
+        run: |
+          python3 - "$RUNNER_TEMP/SGRProduction/Build/Products/Produccion-iphonesimulator/SGR.app" <<'PY'
+          import pathlib, plistlib, sys
+          app = pathlib.Path(sys.argv[1])
+          with (app / "Info.plist").open("rb") as f:
+              info = plistlib.load(f)
+          assert not info.get("SGRBaseURL"), "La compilación de CI debe carecer de URL"
+          assert "NSAppTransportSecurity" not in info, "Se detectó una excepción a ATS"
+          assert all(key not in info for key in ("NSCameraUsageDescription", "NSPhotoLibraryUsageDescription"))
+          assert not any(p.name == ".env" or p.suffix in {".p12", ".pem", ".key"} for p in app.rglob("*"))
+          assert b"--demo" not in (app / info["CFBundleExecutable"]).read_bytes(), "Modo sintético presente en producción"
+          print("Configuración y contenido del paquete de simulador comprobados")
+          PY

@@ -19,7 +19,7 @@ actor DemoRepository: MobileRepository {
     }
 
     func personal(period: Int?) async throws -> Dashboard { try await overview(period: period) }
-    func periods() async throws -> Page<Period> {
+    func periods(next: String?) async throws -> Page<Period> {
         try decode(Page<Period>.self, #"{"total":0,"siguiente":null,"anterior":null,"resultados":[]}"#)
     }
     func notices(next: String?) async throws -> Page<Notice> {
