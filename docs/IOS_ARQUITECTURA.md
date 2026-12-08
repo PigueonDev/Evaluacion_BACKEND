@@ -1,7 +1,30 @@
-# Arquitectura iOS SGR
+# Arquitectura iOS del SGR
 
-SwiftUI usa NavigationStack y TabView con un modelo observable de estado de pantalla. AppModel depende de MobileRepository. SessionRepository aísla el estado de sesión en un actor, centraliza los endpoints y recibe APIClient y CredentialStore. APIClient recibe un Transport, normalmente URLSession efímera. Las pruebas reemplazan el transporte y el almacenamiento.
+Cliente nativo SwiftUI para iPhone y iPad con iOS 16 como mínimo. NavigationStack, TabView y controles del sistema permiten conservar compatibilidad con dispositivos anteriores a iOS 17. El proyecto utiliza Swift en modo de lenguaje 5 y no tiene dependencias de ejecución de terceros. XcodeGen genera el proyecto nativo a partir de una especificación versionada.
 
-Los DTO leen campos explícitos del esquema y toleran campos adicionales. Dashboard distingue las formas personal y colectiva por ambito. Los decimales del servidor se decodifican como Decimal y los valores nulos se conservan. Las fechas de calendario se conservan como texto de fecha del contrato sin desplazamiento horario. El cliente muestra los porcentajes y semáforos oficiales sin modificarlos.
+```mermaid
+flowchart LR
+    A[SwiftUI y navegación] --> B[AppModel en MainActor]
+    B --> C[MobileRepository]
+    C --> D[SessionRepository en actor]
+    C -. Compilación de ensayo .-> M[Demostración sintética]
+    D --> E[APIClient]
+    D --> K[CredentialStore y Keychain]
+    E --> U[URLSession efímera]
+    U --> S[API REST SGR 1.0.0]
+```
 
-La interfaz usa texto del sistema, etiquetas accesibles, colores adaptativos y semáforos escritos. El escudo es el recurso existente static/img/escudo_la_serena.png. Las pantallas operativas que requieren contratos o permisos más finos se reservan para próximas etapas.
+| Ubicación | Responsabilidad |
+| --- | --- |
+| `mobile/ios/Config` | Info.plist y configuración separada de Ensayo y Producción. |
+| `SGR/App` | Composición por inyección y modo sintético de ensayo. |
+| `SGR/Core` | Transporte, validación del origen, errores, sesión JWT y almacenamiento seguro. |
+| `SGR/Domain` | Modelos de entrada y lectura derivados del contrato. |
+| `SGR/Features` | Modelo de pantalla, estado de carga y vistas nativas de inicio, panel, avisos y perfil. |
+| `SGRTests`, `SGRUITests` | Pruebas de transporte, repositorio, estado de pantallas y navegación. |
+
+Se agrupan archivos por responsabilidad actual. Un módulo operativo nuevo puede introducir su carpeta cuando tenga flujos y contratos comprobados. Los porcentajes y semáforos se leen del servidor. `Decimal` conserva la precisión de los valores del contrato. Las fechas de calendario conservan `AAAA-MM-DD` sin desplazamiento. Los valores de consulta que el servidor omite en la presentación móvil quedan fuera del DTO de lectura.
+
+El escudo se empaqueta desde el [recurso institucional original](../static/img/escudo_la_serena.png). El rojo de la interfaz clara se basa en la [hoja de estilos web](../static/css/estilos.css) y su variante clara mantiene contraste con fondos oscuros. La interfaz usa español de Chile, tamaño de texto del sistema, etiquetas para VoiceOver, foco de navegación nativo y semáforos identificados con texto. La revisión con VoiceOver y tamaños máximos de Dynamic Type en un dispositivo físico queda pendiente.
+
+[Configuración y ejecución](IOS_MANUAL_DESARROLLO.md)

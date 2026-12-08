@@ -378,8 +378,12 @@ La validación posterior en GitHub Actions aprobó 290 pruebas en MariaDB 11.4.1
   
 ## Etapa 8B.1–8B.3 · Cliente iOS SGR
 
-La rama iOS parte de la candidata REST documental ef17ffc8cb9dc804d06e5a66afebbe121479baa8. El backend sigue en su rama independiente. La base SQLite pasó con 289 aprobadas y una omitida. La validación REST en GitHub Actions 48022729513 corresponde al SHA de código c5ab60f6dbfd0962d951ae2eb3a4870e9a83403e.
+La rama iOS conserva como ancestro la candidata REST documental `ef17ffc8cb9dc804d06e5a66afebbe121479baa8`. Las ejecuciones REST 48022729513 y 48022720195 corresponden a `c5ab60f6dbfd0962d951ae2eb3a4870e9a83403e`. Se compararon código, dependencias, migraciones, configuración de CI del backend, 61 operaciones canónicas y contrato OpenAPI. La etapa iOS no requiere una migración de Django ni una actualización del servidor municipal.
 
-Cliente nativo SwiftUI, iOS 16, MVVM, URLSession y Codable. Incluye Keychain, autenticación JWT con rotación coordinada, panel, avisos paginados, perfil y cierre de sesión. Módulos de escritura y evidencias pendientes de etapas posteriores. Los DTO y permisos proceden del contrato REST; la app no calcula los indicadores.
+Cliente nativo SwiftUI con iOS 16 como mínimo, MVVM, URLSession, Codable y Keychain. Implementa autenticación JWT, restauración y revocación, panel de indicadores oficiales, períodos, avisos y perfil. Los módulos operativos de actividades, compromisos, evidencias, aprobaciones, metas y catálogos quedan identificados como pendientes.
 
-El proyecto Xcode es generado desde project.yml. Windows carece de Xcode y simulador. La compilación y las pruebas de interfaz se verifican mediante el workflow macOS y se documentan en IOS_PRUEBAS.md.
+Se corrigió una carrera entre el cierre de sesión y la rotación de JWT. La interfaz permite reintentar una restauración transitoria. El indicador colectivo y los períodos pueden cargarse aunque falle el indicador personal. Se mantiene el porcentaje oficial y la distinción entre cero y ausencia de metas. El perfil carece de capacidades de escritura por acción, por lo que los controles de la API siguen resolviendo la autorización.
+
+El entorno de trabajo es Debian 13. Se repitió la regresión con datos sintéticos. SQLite tuvo 289 aprobadas y una omisión por bloqueo de fila. MariaDB 11.4.14 aprobó las 290. La reversión de 0017 y su reaplicación pasaron en ambos motores.
+
+En la ejecución iOS 48074045968, para `d4fd61a846188ec765e0b467c8f5571e6084828d`, Xcode 16.4 y Swift 6.1.2 compilaron Ensayo y Producción para simulador. Pasaron 14 XCTest y 2 XCUITest. La revisión del paquete de Producción en CI verificó configuración vacía, permisos de fotos y cámara ausentes, ATS sin excepciones y ausencia del modo de demostración. Las evidencias, el entorno observado y sus limitaciones constan en [pruebas iOS](docs/IOS_PRUEBAS.md), junto con la [integración](docs/IOS_INTEGRACION_API.md) y el [procedimiento de desarrollo](docs/IOS_MANUAL_DESARROLLO.md).

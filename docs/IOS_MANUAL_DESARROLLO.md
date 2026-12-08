@@ -1,14 +1,42 @@
-# Manual de desarrollo iOS · SGR
+# Manual de desarrollo iOS del SGR
 
-Instala Xcode, Swift incluido en Xcode, un SDK iOS y un simulador disponible. Instala XcodeGen y genera el proyecto desde mobile/ios con xcodegen generate. Abre SGR.xcodeproj o ejecuta los comandos siguientes desde ese directorio.
+## Abrir y ejecutar en macOS
 
-~~~bash
+Instala Xcode con un runtime de simulador iPhone e instala XcodeGen. Desde la raíz del repositorio:
+
+```bash
+cd mobile/ios
+brew install xcodegen
+xcodegen generate
+open SGR.xcodeproj
+```
+
+Selecciona **SGR-Ensayo**, elige un iPhone disponible y usa **Product → Test**. La compilación y pruebas de simulador funcionan sin Apple Developer Program ni firma de distribución. Para ejecutar sin servidor, agrega `--demo` a los argumentos de **Run** del esquema. Usa `demo` y una contraseña sintética no vacía.
+
+```bash
+xcodebuild -version
 xcodebuild -list -project SGR.xcodeproj
 xcrun simctl list devices available
 xcodebuild test -project SGR.xcodeproj -scheme SGR-Ensayo \
-  -destination 'platform=iOS Simulator,id=<UDID>' CODE_SIGNING_ALLOWED=NO
-~~~
+  -destination 'platform=iOS Simulator,id=<UDID_DEL_IPHONE>' \
+  -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
+xcodebuild build -project SGR.xcodeproj -scheme SGR-Produccion \
+  -configuration Produccion -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+```
 
-Ensayo y Produccion usan archivos .xcconfig separados. Las anulaciones locales quedan fuera de Git. El mínimo es iOS 16 y el modo de lenguaje es Swift 5. La compilación de simulador prescinde de firma de distribución.
+## Configurar un servidor
 
-Para rollback, identifica el commit anterior del cliente y revierte únicamente los archivos de mobile/ios y su integración continua mediante un commit revisable. La rama REST y la base de datos quedan independientes del cliente.
+Crea `Config/Ensayo.local.xcconfig` para el laboratorio autorizado. Git ignora los archivos `.local.xcconfig`. El valor es un origen HTTPS con certificado válido, sin ruta, credenciales ni parámetros. El siguiente dominio reservado funciona como ejemplo de configuración:
+
+```xcconfig
+SLASH = /
+SGR_BASE_URL = https:$(SLASH)$(SLASH)sgr-ensayo.example.invalid
+```
+
+Usa `Config/Produccion.local.xcconfig` solo para una entrega autorizada. En un dispositivo físico, configura un equipo de firma autorizado en Xcode. Las variantes se instalan con identificadores distintos y credenciales separadas.
+
+## Rollback del cliente
+
+Cierra sesión y distribuye la revisión iOS previa que haya sido validada, según el canal institucional. Para corregir la rama, revierte los commits del cliente mediante un commit revisable. El backend, su esquema y la base de datos se gestionan por separado. La rama `mejoras/etapa8a-api-movil` permanece como fuente de la candidata REST.
+
+[Resultados de pruebas y limitaciones](IOS_PRUEBAS.md)

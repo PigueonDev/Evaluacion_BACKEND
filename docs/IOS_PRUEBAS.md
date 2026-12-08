@@ -1,7 +1,38 @@
-# Pruebas iOS
+# Pruebas y evidencias iOS del SGR
 
-XCTest usa URLProtocol para errores HTTP sin JSON y un transporte sintético para credenciales, restauración, rotación, solicitudes 401 simultáneas, renovación rechazada, cierre sin conexión, origen de paginación, decimales y nulos. XCUITest cubre inicio, validación, cuenta rechazada, panel, avisos, perfil y cierre en demostración.
+## Referencias verificadas
 
-La estación Windows carece de Swift, Xcode, xcodebuild y simuladores iOS. El workflow macOS genera el proyecto, selecciona un iPhone instalado, ejecuta XCTest y XCUITest y compila la configuración Produccion para simulador sin firma. Los resultados y las versiones efectivas se comprueban en Actions.
+| Revisión | Evidencia |
+| --- | --- |
+| REST `c5ab60f6dbfd0962d951ae2eb3a4870e9a83403e` | Los registros de GitHub Actions del [pull request](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48022729513) y del [push](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48022720195) reportan ese mismo `headSha` y jobs SQLite y MariaDB aprobados. |
+| REST documental `ef17ffc8cb9dc804d06e5a66afebbe121479baa8` | Cambia cuatro archivos de documentación respecto del SHA de código validado. Es el padre de la primera implementación iOS. |
+| iOS `4faf162075620d71bef85d373874dde47adec342` | La [primera ejecución iOS](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48026794148) generó el proyecto, aprobó nueve XCTest y dos XCUITest y compiló Producción para simulador. |
+| iOS `d4fd61a846188ec765e0b467c8f5571e6084828d` | Ensayo compiló. Pasaron 14 XCTest y 2 XCUITest, sin fallos, errores ni omisiones. Producción compiló para simulador sin firma y pasó la revisión del paquete. [Ejecución de la corrección](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48074045968). |
 
-La línea base backend SQLite dio 290 pruebas, 289 aprobadas y una omitida. La ejecución REST 48022729513 corresponde al SHA c5ab60f6dbfd0962d951ae2eb3a4870e9a83403e, con SQLite y MariaDB aprobados. El SHA documental ef17ffc8cb9dc804d06e5a66afebbe121479baa8 es el padre de la rama iOS. [Validación REST](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48022729513)
+La máquina de trabajo de esta iteración usa Debian 13 con Python 3.12.14. Carece de Swift, Xcode, `xcodebuild`, SDK iOS y simulador. En ambas ejecuciones iOS, los logs registraron `macos-15-arm64`, Xcode 16.4 (16F6), Swift 6.1.2, SDK de simulador iOS 18.5, XcodeGen 2.49.0 y un iPhone 17 Pro con runtime iOS 26.2. El proyecto usa iOS 16 como mínimo. Ese runtime mínimo y los dispositivos físicos requieren verificación específica.
+
+El commit que registra estos resultados cambia exclusivamente documentación respecto de la revisión iOS probada.
+
+## Regresión local del backend preservado
+
+| Comprobación en Debian 13 | Resultado |
+| --- | --- |
+| SQLite | 290 casos, 289 aprobados, una omisión por bloqueo de fila. Cero fallos o errores. |
+| MariaDB 11.4.14 descartable | 290 casos aprobados, cero omisiones, fallos o errores. |
+| Migraciones en ambos motores | Aplicación desde base vacía, reversión de `0017` a `0016`, reaplicación de `0017` y `manage.py check`. Pasó en ambas bases locales descartables. |
+| Preservación | La comparación con `ef17ffc8cb9dc804d06e5a66afebbe121479baa8` muestra cambios del cliente iOS, el workflow iOS y documentación. OpenAPI, reglas, backend, migraciones y su workflow se mantienen idénticos. |
+
+Las dos regresiones se ejecutaron con `python manage.py test --noinput`. La regresión MariaDB usó un contenedor local y el nombre de base de laboratorio, sin datos municipales. La revisión de preservación no convierte la candidata REST en una entrega de producción. Nginx, Gunicorn en el destino y el escaneo de dependencias REST conservan el estado del [manifiesto](ENTREGA_API_MOVIL.md).
+
+## Cobertura automatizada
+
+| Área | Cobertura |
+| --- | --- |
+| Transporte y DTO | Inicio de sesión JSON, perfil, pareja JWT, errores HTTP con cuerpo HTML, cancelación, host/puerto/ruta, enlaces de paginación, decimales, nulos y ausencia de metas. |
+| Sesión | Inicio y restauración, credenciales incorrectas, rotación exitosa, 401 simultáneos, rechazo definitivo, segundo 401, revocación local sin red y cierre durante una rotación. |
+| Estado y permisos | Restauración reintentable sin conexión, separación de consultas personal y colectiva, rechazo de alcance secundario, paginación de períodos y conservación de nulos. |
+| XCUITest | Lanzamiento, formulario y validación con cuenta sintética, panel y alerta de ponderadores, aviso vacío, perfil, cierre de sesión y cuenta rechazada. |
+
+Los datos son sintéticos. El recorrido XCUITest usa un repositorio de demostración inyectado. Las pruebas de red usan URLProtocol y un transporte simulado por separado. No se conectan a EC2 ni certifican que el cliente funcione con todas las configuraciones de un servidor real. Las pruebas de regresión REST cubren los contratos en Django. El recorrido iOS en un backend de ensayo autorizado con TLS, las pruebas en hardware y la distribución siguen pendientes.
+
+Para ejecutar las suites, consulta los [comandos de Xcode](IOS_MANUAL_DESARROLLO.md). Para los resultados REST y las limitaciones de proxy y dependencias, consulta la [candidata provisional](ENTREGA_API_MOVIL.md).
