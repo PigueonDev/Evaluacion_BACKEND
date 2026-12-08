@@ -471,8 +471,8 @@ public final class MainActivity extends Activity {
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".capturas", photo);
             Intent camera = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
                 .putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
-                .setClipData(android.content.ClipData.newRawUri("Captura", uri))
                 .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            camera.setClipData(android.content.ClipData.newRawUri("Captura", uri));
             launch(camera, 31);
         } catch (Exception error) { showError("La cámara no está disponible."); }
     }
