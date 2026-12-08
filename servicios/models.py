@@ -20,7 +20,7 @@ TOPE_ITEM = 120
 User = get_user_model()
 
 EXTENSIONES_EVIDENCIA = ["jpg", "jpeg", "png", "webp"]
-FORMATOS_IMAGEN_EVIDENCIA = {"JPEG", "PNG", "WEBP"}
+FORMATOS_IMAGEN_EVIDENCIA = {"jpg": "JPEG", "jpeg": "JPEG", "png": "PNG", "webp": "WEBP"}
 TAMANO_MAXIMO_EVIDENCIA = 5 * 1024 * 1024
 MOTIVO_RECHAZO_MAX = 280
 TELEFONO_ACTIVIDAD = re.compile(r"^\+?[0-9][0-9\s-]{7,18}$")
@@ -48,16 +48,22 @@ def validar_imagen_evidencia(archivo):
 	try:
 		if hasattr(archivo, "seek"):
 			archivo.seek(0)
-		imagen = Image.open(archivo)
-		imagen.load()
-		formato = (imagen.format or "").upper()
-	except (UnidentifiedImageError, OSError, ValueError):
+		with Image.open(archivo, formats=list(set(FORMATOS_IMAGEN_EVIDENCIA.values()))) as imagen:
+			formato = imagen.format
+			if Image.MAX_IMAGE_PIXELS and imagen.width * imagen.height > Image.MAX_IMAGE_PIXELS:
+				raise ValidationError("La imagen tiene demasiados píxeles.")
+			imagen.verify()
+		archivo.seek(0)
+		with Image.open(archivo, formats=[formato]) as imagen:
+			imagen.load()
+	except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
 		raise ValidationError("El archivo no es una imagen PNG, JPG o WebP válida.")
 	finally:
 		if hasattr(archivo, "seek"):
 			archivo.seek(0)
-	if formato not in FORMATOS_IMAGEN_EVIDENCIA:
-		raise ValidationError("Solo se aceptan capturas en PNG, JPG o WebP.")
+	extension = archivo.name.rsplit(".", 1)[-1].lower()
+	if FORMATOS_IMAGEN_EVIDENCIA.get(extension) != formato:
+		raise ValidationError("La extensión no coincide con el formato de la imagen.")
 
 
 class Servicio(models.Model):
@@ -856,12 +862,17 @@ class Evidencia(models.Model):
 	estado = models.CharField(max_length=20, choices=ESTADOS, default="pendiente")
 	observacion = models.TextField("motivo del rechazo", blank=True)
 	cargada_en = models.DateTimeField(auto_now_add=True)
+	clave_carga = models.UUIDField(null=True, blank=True, editable=False)
+	huella_carga = models.CharField(max_length=64, null=True, blank=True, editable=False)
 
 	class Meta:
 		verbose_name = "evidencia"
 		verbose_name_plural = "evidencias"
 		ordering = ["-cargada_en"]
 		permissions = [("aprobar_evidencia", "Puede aprobar o rechazar evidencias")]
+		constraints = [
+			models.UniqueConstraint(fields=["actividad", "autor", "clave_carga"], name="evidencia_carga_unica"),
+		]
 
 	def clean(self):
 		errores = {}

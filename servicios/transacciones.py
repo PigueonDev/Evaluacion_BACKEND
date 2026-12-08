@@ -1,16 +1,27 @@
 """Transacción «Registrar actividad»: actividad + tareas preparatorias + auditoría en una sola unidad."""
 
-from django.core.exceptions import ValidationError
+import logging
+from hashlib import file_digest, sha256
+from io import BytesIO
+from pathlib import Path
+from uuid import uuid4
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.files.base import ContentFile
+from django.http import Http404
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from institucional.models import Delegacion, Funcionario
 from laserena.permisos import (
 	acotar_ambito, es_administrador, es_administrativo, perfil_delegado, perfil_funcionario,
-	permiso_operativo, tiene_ambito_operativo,
+	permiso_operativo, puede_registrar_actividades, tiene_ambito_operativo,
 )
 
-from .models import MOTIVO_RECHAZO_MAX, Actividad, Auditoria, Compromiso, Evidencia, HistorialCompromiso, Periodo, TareaPreparatoria, Validacion
+from laserena.archivos import ruta_privada
+
+from .models import validar_tamano_evidencia, MOTIVO_RECHAZO_MAX, Actividad, Auditoria, Compromiso, Evidencia, HistorialCompromiso, Periodo, TareaPreparatoria, Validacion
 from .reglas import validar_cupo_diario, validar_fecha_ingreso, validar_semana_editable
 
 
@@ -174,55 +185,159 @@ def revisar_actividad(actividad, decision, usuario, observacion="", hoy=None):
 	return actividad
 
 
-@transaction.atomic
-def cargar_evidencia(actividad, texto, archivo, usuario):
-	"""Adjunta la captura de un texto: la tarea ya escrita o uno libre. Si la regla falla, no queda archivo a medias."""
+class ConflictoCargaEvidencia(ValidationError):
+	pass
+
+
+def _bloquear_actividad_evidencia(actividad, usuario):
+	"""Fija titular y ámbito antes de bloquear la actividad, como en su edición."""
+	fichas = Funcionario.objects.select_for_update().filter(
+		Q(pk=actividad.funcionario_id) | Q(usuario_id=usuario.pk),
+	).order_by("pk")
+	fichas = list(fichas)
+	titular = next((ficha for ficha in fichas if ficha.pk == actividad.funcionario_id), None)
+	perfil = next((ficha for ficha in fichas if ficha.usuario_id == usuario.pk), None)
+	actual = Actividad.objects.select_for_update().filter(pk=actividad.pk, funcionario_id=actividad.funcionario_id).first()
+	if actual is None or titular is None:
+		raise Http404
+	if not es_administrador(usuario) and (
+		not perfil or not perfil.activo or perfil.delegacion_id != titular.delegacion_id
+	):
+		raise Http404
+	actual.funcionario = titular
+	return actual
+
+
+def _bloquear_evidencia(evidencia, usuario):
+	actividad = _bloquear_actividad_evidencia(evidencia.actividad, usuario)
+	evidencia = Evidencia.objects.select_for_update().filter(pk=evidencia.pk, actividad=actividad).first()
+	if evidencia is None:
+		raise Http404
+	evidencia.actividad = actividad
+	return evidencia
+
+
+def _huella_evidencia(texto, archivo):
+	validar_tamano_evidencia(archivo)
+	extension = archivo.name.rsplit(".", 1)[-1].lower()
+	huella = sha256(f"{extension}\0{texto}\0".encode())
+	for bloque in archivo.chunks():
+		huella.update(bloque)
+	archivo.seek(0)
+	return huella.hexdigest()
+
+
+def _sin_metadatos_personales(archivo):
+	"""Conserva el original si no contiene etiquetas personales conocidas."""
+	from PIL import Image, ImageOps, ImageSequence
+
+	with Image.open(archivo) as imagen:
+		claves = {"exif", "xmp", "XML:com.adobe.xmp", "comment", "photoshop", "iptc"}
+		if not (claves.intersection(imagen.info) or getattr(imagen, "text", {})):
+			archivo.seek(0)
+			return archivo
+		formato = imagen.format
+		if Image.MAX_IMAGE_PIXELS and imagen.width * imagen.height * getattr(imagen, "n_frames", 1) > Image.MAX_IMAGE_PIXELS:
+			raise ValidationError({"archivo": "La imagen con metadatos es demasiado grande para procesarla."})
+		cuadros, duraciones = [], []
+		for cuadro in ImageSequence.Iterator(imagen):
+			duraciones.append(cuadro.info.get("duration", 0))
+			limpio = ImageOps.exif_transpose(cuadro).convert("RGB" if formato == "JPEG" else "RGBA")
+			limpio.info.clear()
+			cuadros.append(limpio)
+		opciones = {}
+		if formato == "JPEG":
+			opciones["quality"] = 90
+		if len(cuadros) > 1:
+			opciones.update(save_all=True, append_images=cuadros[1:], duration=duraciones, loop=imagen.info.get("loop", 0))
+		with BytesIO() as salida:
+			cuadros[0].save(salida, formato, **opciones)
+			copia = ContentFile(salida.getvalue(), name=archivo.name)
+	validar_tamano_evidencia(copia)
+	return copia
+
+
+def _puede_modificar_evidencia_propia(usuario, actividad):
+	return es_administrador(usuario) or actividad.funcionario.usuario_id == usuario.pk
+
+
+def cargar_evidencia(actividad, texto, archivo, usuario, *, clave=None):
+	"""Devuelve la evidencia y si se creó. Compensa el archivo si la escritura se revierte."""
 	texto = (texto or "").strip()
 	if not texto:
 		raise ValidationError("Escribe la tarea que esta captura acredita.")
-	actividad = Actividad.objects.select_for_update().get(pk=actividad.pk)
+	huella = _huella_evidencia(texto, archivo) if clave else None
+	almacenamiento = Evidencia._meta.get_field("archivo").storage
+	nombre = None
+	try:
+		with transaction.atomic(durable=True):
+			actividad = _bloquear_actividad_evidencia(actividad, usuario)
+			if not permiso_operativo(usuario, "servicios.add_evidencia") or not _puede_modificar_evidencia_propia(usuario, actividad):
+				raise PermissionDenied
+			if clave:
+				preexistente = Evidencia.objects.filter(actividad=actividad, autor=usuario, clave_carga=clave).first()
+				if preexistente:
+					if preexistente.huella_carga != huella:
+						raise ConflictoCargaEvidencia("La clave ya se usó para una carga diferente.")
+					return preexistente, False
+			evidencia = _preparar_evidencia(actividad, texto, archivo, usuario, clave, huella)
+			archivo = _sin_metadatos_personales(archivo)
+			campo = evidencia.archivo.field
+			extension = archivo.name.rsplit(".", 1)[-1].lower()
+			candidato = Path(campo.generate_filename(evidencia, f"{uuid4().hex}.{extension}")).as_posix()
+			ruta_privada(candidato)
+			archivo.seek(0)
+			esperada = file_digest(archivo, "sha256").digest()
+			archivo.seek(0)
+			nombre = candidato
+			nombre = almacenamiento.save(candidato, archivo, max_length=campo.max_length)
+			with almacenamiento.open(nombre, "rb") as persistido:
+				if file_digest(persistido, "sha256").digest() != esperada:
+					raise OSError("Contenido de almacenamiento inconsistente.")
+			evidencia.archivo = nombre
+			evidencia.save()
+			Auditoria.objects.create(
+				usuario=usuario, accion="cargar_evidencia", entidad="Evidencia", identificador=str(evidencia.pk),
+				valor_nuevo={"actividad": actividad.pk, "tarea": evidencia.texto_tarea, "estado": evidencia.estado},
+			)
+		return evidencia, True
+	except BaseException:
+		if nombre:
+			try:
+				almacenamiento.delete(nombre)
+			except OSError:
+				logging.getLogger(__name__).exception("No se pudo retirar una captura tras revertir su alta.")
+		raise
+
+
+def _preparar_evidencia(actividad, texto, archivo, usuario, clave, huella):
 	if actividad.estado == "anulada":
 		raise ValidationError("No se adjunta evidencia a una actividad anulada.")
 	if actividad.estado == "validada":
 		raise ValidationError("Un registro aprobado no se modifica.")
 	tarea = TareaPreparatoria.objects.select_for_update().filter(actividad=actividad, descripcion__iexact=texto).first()
-	if tarea is not None and not tarea.realizada:
-		raise ValidationError("Solo puedes adjuntar la captura de una tarea ya realizada.")
-	if tarea is not None and Evidencia.objects.filter(tarea=tarea, estado="pendiente").exists():
-		raise ValidationError("Esta tarea ya tiene una evidencia pendiente de revisión.")
-	if tarea is None and Evidencia.objects.filter(actividad=actividad, texto_tarea__iexact=texto, estado="pendiente").exists():
-		raise ValidationError("Esta tarea ya tiene una evidencia pendiente de revisión.")
 	evidencia = Evidencia(
-		actividad=actividad,
-		tarea=tarea,
-		texto_tarea=tarea.descripcion if tarea is not None else texto,
-		archivo=archivo,
-		autor=usuario,
-		estado="pendiente",
+		actividad=actividad, tarea=tarea, texto_tarea=tarea.descripcion if tarea else texto, archivo=archivo,
+		autor=usuario, estado="pendiente", clave_carga=clave, huella_carga=huella,
 	)
 	evidencia.full_clean()
-	evidencia.save()
-	Auditoria.objects.create(
-		usuario=usuario,
-		accion="cargar_evidencia",
-		entidad="Evidencia",
-		identificador=str(evidencia.pk),
-		valor_nuevo={"actividad": actividad.pk, "tarea": evidencia.texto_tarea, "estado": "pendiente"},
-	)
 	return evidencia
 
 
 @transaction.atomic
 def revisar_evidencia(evidencia, decision, usuario, motivo=""):
 	"""El delegado aprueba o rechaza la captura. El rechazo exige un motivo breve."""
-	evidencia = Evidencia.objects.select_for_update().get(pk=evidencia.pk)
-	if evidencia.autor_id == usuario.pk or evidencia.actividad.funcionario_id == getattr(perfil_funcionario(usuario), "pk", None):
+	evidencia = _bloquear_evidencia(evidencia, usuario)
+	if not permiso_operativo(usuario, "servicios.aprobar_evidencia"):
+		raise PermissionDenied
+	if evidencia.autor_id == usuario.pk or evidencia.actividad.funcionario.usuario_id == usuario.pk:
 		raise ValidationError("La evidencia debe revisarla otra persona autorizada.")
 	if evidencia.estado == "aprobada":
 		raise ValidationError("Un registro aprobado no se modifica.")
 	if evidencia.estado not in ("pendiente", "antecedentes"):
 		raise ValidationError("Esta evidencia ya fue revisada.")
 	motivo = (motivo or "").strip()
+	estado_anterior = evidencia.estado
 	if decision == "aprobar":
 		evidencia.estado = "aprobada"
 		evidencia.observacion = ""
@@ -254,10 +369,28 @@ def revisar_evidencia(evidencia, decision, usuario, motivo=""):
 		accion=f"{decision}_evidencia",
 		entidad="Evidencia",
 		identificador=str(evidencia.pk),
-		valor_anterior={"estado": "pendiente"},
+		valor_anterior={"estado": estado_anterior},
 		valor_nuevo={"estado": evidencia.estado, "motivo": motivo, "tarea": evidencia.texto_tarea},
 	)
 	return evidencia
+
+
+@transaction.atomic
+def reenviar_evidencia(evidencia, usuario):
+	evidencia = _bloquear_evidencia(evidencia, usuario)
+	if not puede_registrar_actividades(usuario) or not _puede_modificar_evidencia_propia(usuario, evidencia.actividad):
+		raise PermissionDenied
+	if evidencia.estado == "aprobada" or evidencia.actividad.estado == "validada":
+		raise ValidationError("Un registro aprobado no se modifica.")
+	if evidencia.estado != "antecedentes":
+		return evidencia, False
+	evidencia.estado = "pendiente"
+	evidencia.save(update_fields=["estado"])
+	Auditoria.objects.create(
+		usuario=usuario, accion="reenviar_evidencia", entidad="Evidencia", identificador=str(evidencia.pk),
+		valor_anterior={"estado": "antecedentes"}, valor_nuevo={"estado": evidencia.estado},
+	)
+	return evidencia, True
 
 
 def tareas_desde_formset(formset):

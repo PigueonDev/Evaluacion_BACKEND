@@ -130,7 +130,7 @@ def _verificar_version(request, compromiso):
 
 
 @contextmanager
-def _controlar_contencion():
+def _controlar_contencion(conflicto=ConflictoCompromiso):
     try:
         yield
     except OperationalError as error:
@@ -139,7 +139,7 @@ def _controlar_contencion():
         if (connection.vendor == "sqlite" and sqlite in (5, 6)) or (
             connection.vendor == "mysql" and mysql in (1205, 1213)
         ):
-            raise ConflictoCompromiso() from error
+            raise conflicto() from error
         raise
 
 

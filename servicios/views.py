@@ -38,7 +38,7 @@ from .reglas import MAXIMO_ACTIVIDADES_POR_DIA, fin_semana_laboral, inicio_seman
 from .transacciones import (
     actualizar_actividad, actualizar_compromiso, anular_actividad, cargar_evidencia, compromisos_ambito, es_propio,
     marcar_tarea, puede_modificar_tubo, puede_publicar_tubo, publicar_compromiso, reasignar_compromiso,
-    registrar_actividad, revisar_actividad, revisar_evidencia, tareas_desde_formset,
+    reenviar_evidencia, registrar_actividad, revisar_actividad, revisar_evidencia, tareas_desde_formset,
 )
 
 
@@ -641,19 +641,15 @@ def autocompletar_persona(request):
 
 @solo_registro_actividades
 @require_POST
-@transaction.atomic
 def evidencia_reenviar(request, pk):
     evidencia = get_object_or_404(_evidencias_ambito(request.user), pk=pk)
-    actividad = Actividad.objects.select_for_update().get(pk=evidencia.actividad_id)
-    evidencia = Evidencia.objects.select_for_update().get(pk=pk)
-    if not es_propio(request.user, actividad.funcionario_id):
-        return render(request, "institucional/denegado.html", status=403)
-    if evidencia.estado == "aprobada" or actividad.estado == "validada":
-        messages.warning(request, "Un registro aprobado no se modifica.")
-    elif evidencia.estado == "antecedentes":
-        evidencia.estado = "pendiente"
-        evidencia.save(update_fields=["estado"])
-        messages.success(request, "La evidencia volvió a revisión.")
+    try:
+        evidencia, reenviada = reenviar_evidencia(evidencia, request.user)
+    except ValidationError as error:
+        messages.warning(request, " ".join(error.messages))
+    else:
+        if reenviada:
+            messages.success(request, "La evidencia volvió a revisión.")
     return redirect("servicios:actividad_detalle", pk=evidencia.actividad_id)
 
 

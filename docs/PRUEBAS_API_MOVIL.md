@@ -40,3 +40,30 @@ El entorno usó Windows, Python 3.14.7, Django 5.2.20 y DRF 3.18.3. El intento d
 SQLite no implementa bloqueo de filas con `SELECT FOR UPDATE`. La prueba simultánea comprueba que la contención y el reintento no creen duplicados. Queda pendiente verificar en MariaDB el bloqueo efectivo por fila, incluidos los escenarios de contención y el caso histórico omitido en SQLite. Las verificaciones de EC2 corresponden a la aceptación operativa.
 
 Las primeras ejecuciones en paralelo compartieron la caché de archivos y fallaron con `WinError 32`. El primer intento de separarlas también falló al resolver una ruta relativa fuera del espacio de trabajo. Se repitieron con rutas absolutas distintas dentro del espacio de trabajo.
+
+## Etapa 8A.3 · Evidencias privadas
+
+Desde la raíz del proyecto, con almacenamiento y base de ensayo:
+
+```bash
+python -m pip check
+DB_ENGINE=sqlite DEBUG=True python manage.py test api.tests_evidencias --noinput
+DB_ENGINE=sqlite DEBUG=True python manage.py test --noinput
+DB_ENGINE=sqlite DEBUG=True python manage.py check
+DB_ENGINE=sqlite DEBUG=True python manage.py makemigrations --check --dry-run
+DB_ENGINE=sqlite DEBUG=True python manage.py spectacular --validate --fail-on-warn
+```
+
+La suite crea sus imágenes sintéticas y usa directorios temporales. Cubre carga, listado, detalle, descarga JWT, aislamiento territorial, tokens, ruta no canónica, archivo ausente, enlaces, validación real de imágenes, límites, estado de actividad y tarea, reintentos, carga simultánea, revisión, antecedentes, reenvío, auditoría, limpieza tras rollback y corrupción, no puntuación de una foto por sí sola, descarga web, respuesta X-Accel de Django y OpenAPI, Swagger y ReDoc.
+
+| Ejecución local del 8 de diciembre de 2026 | Resultado |
+| --- | --- |
+| Línea base SQLite en `9a11623d7add8bb3186a47e47b3894bbc2e52195` | 244 ejecutadas, 243 aprobadas, una omitida, sin fallos ni errores. |
+| Pruebas nuevas SQLite | 17 ejecutadas y aprobadas con la configuración habitual. |
+| Regresión completa SQLite | 261 ejecutadas, 260 aprobadas, una omitida, sin fallos ni errores. |
+| Comprobaciones y migración | `pip check`, `check`, `makemigrations --check --dry-run` y `spectacular --validate --fail-on-warn` aprobaron. En una SQLite temporal se ejecutó `0016 → 0017 → 0016 → 0017`. |
+| MariaDB descartable | El intento dirigido sobre `127.0.0.1:3306` falló antes de crear la base temporal con `OperationalError 2003 / WinError 10013`. |
+
+La línea base y la regresión completa usaron un hash de contraseñas rápido solo en el proceso de pruebas. La regresión incluye el caso histórico que requiere `SELECT FOR UPDATE` y se omite en SQLite. Sigue pendiente verificar el bloqueo por fila y la migración en MariaDB. La prueba X-Accel comprueba encabezados en Django. Queda pendiente probar la entrega efectiva por Nginx, así como Gunicorn y `nginx -t`, en un entorno de ensayo. Si Windows no permite crear el enlace simbólico de prueba, la suite simula su resultado en la resolución canónica.
+
+Una primera ejecución dirigida detectó que el nombre devuelto por Django antes de guardar llevaba separadores Windows. Se normalizó a formato POSIX antes de aplicar las comprobaciones de ruta. Las pruebas posteriores cubren esa carga y la descarga web.

@@ -299,3 +299,27 @@ Base verificada `982da4dc24967b0ee65574d9e5a5047e16b9db32` en `mejoras/etapa8a-a
 **Ejecuciones:** línea base SQLite de 233 casos, con 232 aprobados y uno omitido. Las 11 pruebas nuevas aprobaron. La regresión SQLite ejecutó 244 casos, con 243 aprobados y uno omitido. OpenAPI validado sin errores ni advertencias, `check` sin incidencias y sin cambios de migración. MariaDB quedó bloqueado antes de la creación de la base temporal por `OperationalError 2003 / WinError 10013`. La etapa se verificó con datos sintéticos. Quedan pendientes MariaDB y la aceptación en EC2.
 
 [Contrato API](docs/API_MOVIL.md) · [Registro y comandos](docs/PRUEBAS_API_MOVIL.md) · [Rollback en EC2](docs/DESPLIEGUE_EC2.md#10-etapa-8a2--api-móvil-de-compromisos)
+
+## Etapa 8A.3 · Evidencias privadas · 8 de diciembre de 2026
+
+Base verificada `9a11623d7add8bb3186a47e47b3894bbc2e52195` en `mejoras/etapa8a-api-movil`. Se incorporan seis operaciones de lista, carga multipart, detalle, descarga JWT, revisión y reenvío. El flujo de evidencias y la descarga por sesión comparten reglas con la API.
+
+| Hallazgo | Corrección |
+| --- | --- |
+| La validación permitía una extensión que no correspondía al formato admitido y la subida conservaba el nombre de origen. | Comparar formato decodificado y extensión, verificar imagen y tamaño, retirar etiquetas privadas reconocidas de archivos nuevos y publicar un nombre generado. |
+| El archivo se guardaba antes de completar la auditoría y sobrevivía a determinadas reversiones. | Verificar la huella del archivo persistido y compensar su escritura al fallar el almacenamiento o revertirse la transacción. |
+| La descarga web dependía del decorador de sesión y la revisión bloqueaba la evidencia sin volver a verificar la delegación. | Reutilizar la entrega de archivos tras autorizar por recurso y credencial. Bloquear la ficha, la actividad y luego la evidencia en las escrituras, con ámbito comprobado bajo bloqueo. |
+| El reenvío del portal y los reintentos móviles necesitaban mantener el flujo y su trazabilidad. | Extraer el reenvío del portal y registrar el cambio real. Limitar la clave UUID de carga a actividad y autor con restricción única y huella. |
+| Al usar nombres generados en Windows, la validación canónica recibió separadores locales. | Convertir el nombre generado a POSIX antes de verificar ruta y archivos. |
+
+| Archivos | Cambio |
+| --- | --- |
+| `api/evidencias.py`, `api/urls.py`, `api/compromisos.py` | Endpoints, permisos, documentación OpenAPI y reutilización del manejo de contención. |
+| `servicios/models.py`, `servicios/transacciones.py`, `servicios/views.py`, `servicios/migrations/0017_evidencia_idempotencia.py` | Validación, escrituras compartidas, reenvío, limpieza e idempotencia. |
+| `laserena/archivos.py`, `deploy/nginx.conf` | Entrega privada compartida, nombres de descarga y defensa contra enlaces en el proxy. |
+| `api/tests_evidencias.py` | Suite sintética de evidencias y concurrencia. |
+| `AUDITORIA_SGR.md`, `docs/API_MOVIL.md`, `docs/PRUEBAS_API_MOVIL.md`, `docs/DESPLIEGUE_EC2.md` | Contrato, evidencias de prueba, límites y rollback. |
+
+La línea base SQLite registró 243 aprobadas y una omitida entre 244 pruebas. Aprobaron las 17 nuevas. La regresión completa registró 260 aprobadas y una omitida entre 261 pruebas, sin fallos ni errores. Pasaron las comprobaciones de dependencias, Django y OpenAPI, y la migración se ensayó en ambos sentidos en SQLite. MariaDB sigue pendiente por `OperationalError 2003 / WinError 10013`. La entrega Nginx y Gunicorn queda pendiente de validación en un entorno de ensayo. Las pruebas usaron imágenes y almacenamiento sintéticos.
+
+[Contrato móvil](docs/API_MOVIL.md#etapa-8a3--evidencias-privadas) · [Resultados](docs/PRUEBAS_API_MOVIL.md#etapa-8a3--evidencias-privadas) · [Instalación y rollback](docs/DESPLIEGUE_EC2.md#11-etapa-8a3--evidencias-privadas)

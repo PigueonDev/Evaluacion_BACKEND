@@ -37,3 +37,67 @@ En `PATCH` envía únicamente los campos a modificar. Para avanzar el estado, us
 | `409` | La versión cambió o el motor devolvió una contención de escritura. |
 
 Los errores usan el formato `{"error":{"codigo":400,"tipo":"solicitud_invalida","mensaje":"…","detalle":{}}}`. Consulta [las pruebas de la etapa](PRUEBAS_API_MOVIL.md) para reproducir los casos con datos sintéticos.
+
+## Etapa 8A.3 · Evidencias privadas
+
+Todas las rutas requieren `Authorization: Bearer <access>`. Los listados aceptan `pagina` y `tamano` (20 por defecto, máximo 100). El orden es de la evidencia más reciente a la más antigua, con el ID como desempate.
+
+| Método y ruta | Resultado |
+| --- | --- |
+| `GET /api/actividades/{id}/evidencias/` | `200` con página de evidencias de la actividad autorizada. |
+| `POST /api/actividades/{id}/evidencias/` | `201` al crear, `200` al repetir una carga con la misma clave y contenido. |
+| `GET /api/evidencias/{id}/` | `200` con estado, fecha, tarea, observación y URL privada de API. |
+| `GET /api/evidencias/{id}/archivo/` | `200` con binario PNG, JPEG o WebP, nombre generado y encabezados `private, no-store` y `nosniff`. |
+| `POST /api/evidencias/{id}/revision/` | `200` con la evidencia revisada. JSON con `decision` (`aprobar`, `rechazar` o `solicitar`) y `motivo`, obligatorio en las dos últimas decisiones. |
+| `POST /api/evidencias/{id}/reenviar/` | `200` con la evidencia resultante. Con cuerpo vacío, devuelve `antecedentes` a `pendiente` y conserva el archivo y la observación. Para `pendiente` o `rechazada` se conserva el estado. Una evidencia aprobada o actividad validada devuelve `400`. |
+
+La lectura requiere permiso de evidencia y ficha activa en la delegación correspondiente, con alcance municipal para Coordinación. La carga exige permiso operativo y titularidad, salvo Coordinación. La revisión requiere `aprobar_evidencia` y una persona distinta de quien cargó la foto y del titular de la actividad. Aprobar una foto registra su validación y auditoría sin aprobar la actividad. El reenvío usa el flujo del portal y exige un titular habilitado o Coordinación.
+
+La carga recibe `multipart/form-data` con `texto_tarea` y `archivo`. Usa PNG, JPEG o WebP de hasta 5 MiB (5.242.880 bytes), con extensión que coincida con el formato detectado. Convierte HEIC antes del envío. El texto puede coincidir con una tarea realizada o describir una tarea libre, según la regla del portal. El servidor verifica la imagen, retira etiquetas personales reconocidas de las capturas nuevas cuando están presentes y usa nombres opacos. La limpieza no modifica el archivo guardado anteriormente en capturas históricas. El contenido visual sigue sujeto a los permisos de la evidencia.
+
+### Reintentos y errores
+
+Genera un UUID por carga y conserva el mismo valor de `Idempotency-Key` junto con los mismos bytes, extensión y texto si reintentas. La clave se guarda por actividad y autor mientras la evidencia exista. Una repetición devuelve el estado vigente y no crea otro archivo. Al guardar se recorta el texto y se normaliza a minúsculas la extensión para comparar la huella. Reusar la clave con otra carga devuelve `409`. Sin clave se aplica el control del portal contra duplicados pendientes. Una clave nueva tampoco permite saltar ese control.
+
+`400` indica validación o transición inválida, `401` token ausente o inválido, `403` falta de permiso, `404` recurso fuera de ámbito o archivo ausente, `409` conflicto o contención y `415` formato de solicitud incorrecto. El proxy de ejemplo limita el cuerpo completo a 6 MiB y puede responder `413` antes de Django. Tras un fallo de red o una contención de carga, reintenta con la misma clave y datos. Ante `409` por clave reutilizada con otros datos, conserva la clave anterior solo para el archivo original.
+
+### Carga y descarga sintéticas
+
+```bash
+curl --fail-with-body "$SGR_URL/api/actividades/42/evidencias/" \
+  -H "Authorization: Bearer $SGR_ACCESS" \
+  -H "Idempotency-Key: $SGR_CARGA_UUID" \
+  -F 'texto_tarea=Registro sintético del taller' \
+  -F 'archivo=@foto-sintetica.jpg;type=image/jpeg'
+
+curl --fail-with-body "$SGR_URL/api/evidencias/123/archivo/" \
+  -H "Authorization: Bearer $SGR_ACCESS" \
+  -o evidencia-123.jpg
+```
+
+En iOS, arma las partes multipart con UTF-8 para el texto y los bytes de la cámara o galería. Añade `Authorization` e `Idempotency-Key` al `URLRequest` y define el mismo límite de partes en `Content-Type: multipart/form-data; boundary=…` y en el cuerpo. Envía con `URLSession.upload(for:from:)` y acepta `200` o `201`. Para descargar usa `URLSession.download(for:)` con un `URLRequest` que incluya el token, confirma el estado `200` y mueve el temporal a almacenamiento privado de la aplicación.
+
+En Android, `foto` debe construirse con `MultipartBody.Part.createFormData("archivo", nombre, cuerpoDeImagen)`. Usa el cuerpo devuelto por `archivo` como flujo y ciérralo después de guardarlo en almacenamiento privado.
+
+```kotlin
+interface EvidenciasApi {
+    @Multipart
+    @POST("api/actividades/{id}/evidencias/")
+    suspend fun cargar(
+        @Path("id") id: Long,
+        @Header("Authorization") bearer: String,
+        @Header("Idempotency-Key") clave: String,
+        @Part("texto_tarea") texto: RequestBody,
+        @Part foto: MultipartBody.Part
+    ): Response<EvidenciaDto>
+
+    @Streaming
+    @GET("api/evidencias/{id}/archivo/")
+    suspend fun archivo(
+        @Path("id") id: Long,
+        @Header("Authorization") bearer: String
+    ): Response<ResponseBody>
+}
+```
+
+Si el token expira durante un reintento, renueva el acceso y vuelve a enviar los mismos datos con la misma clave. La descarga de API lleva JWT en el encabezado y sigue funcionando aunque el dispositivo carezca de sesión de Django.

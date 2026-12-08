@@ -50,9 +50,10 @@ def _puede_descargar(usuario, ruta):
     return False
 
 
-@solo_personal
-def archivo_protegido(request, ruta):
-    """Entrega archivos subidos (evidencias) solo al personal autenticado."""
+def ruta_privada(ruta):
+    """Resuelve un nombre de almacenamiento sin aceptar alias ni enlaces."""
+    if not ruta or any(c in ruta for c in ("\\", ":", "\x00")):
+        raise Http404
     try:
         raiz = os.path.realpath(settings.MEDIA_ROOT)
         ruta_absoluta = safe_join(raiz, ruta)
@@ -60,7 +61,13 @@ def archivo_protegido(request, ruta):
             raise Http404
     except SuspiciousFileOperation:
         raise Http404
-    if not _puede_descargar(request.user, ruta) or not os.path.isfile(ruta_absoluta):
+    return ruta_absoluta
+
+
+def entregar_archivo_privado(ruta, nombre=None):
+    """Entrega un archivo de MEDIA_ROOT después de autorizar el recurso."""
+    ruta_absoluta = ruta_privada(ruta)
+    if not os.path.isfile(ruta_absoluta):
         raise Http404
 
     disposicion, tipo = _disposicion(ruta)
@@ -75,7 +82,15 @@ def archivo_protegido(request, ruta):
         except (FileNotFoundError, PermissionError, IsADirectoryError) as error:
             raise Http404 from error
         respuesta = FileResponse(archivo, **opciones)
-    respuesta["Content-Disposition"] = f"{disposicion}; filename*=UTF-8''{quote(os.path.basename(ruta))}"
+    respuesta["Content-Disposition"] = f"{disposicion}; filename*=UTF-8''{quote(nombre or os.path.basename(ruta), safe='')}"
     respuesta["X-Content-Type-Options"] = "nosniff"
     patch_cache_control(respuesta, private=True, no_store=True)
     return respuesta
+
+
+@solo_personal
+def archivo_protegido(request, ruta):
+    """Autoriza la ruta legada mediante la sesión web."""
+    if not _puede_descargar(request.user, ruta):
+        raise Http404
+    return entregar_archivo_privado(ruta)

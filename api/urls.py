@@ -1,7 +1,7 @@
 from django.urls import path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerSplitView
 
-from . import compromisos, views
+from . import compromisos, evidencias, views
 
 app_name = "api"
 
@@ -31,6 +31,11 @@ urlpatterns = [
     path("actividades/", views.actividades_lista, name="actividades_lista"),
     re_path(r"^actividades/exportar/(?P<formato>excel|pdf)/$", views.actividades_exportar, name="actividades_exportar"),
     path("actividades/<int:pk>/", views.actividad_detalle, name="actividad_detalle"),
+    path("actividades/<int:pk>/evidencias/", evidencias.actividad_evidencias, name="actividad_evidencias"),
+    path("evidencias/<int:pk>/", evidencias.evidencia_detalle, name="evidencia_detalle"),
+    path("evidencias/<int:pk>/archivo/", evidencias.evidencia_archivo, name="evidencia_archivo"),
+    path("evidencias/<int:pk>/revision/", evidencias.evidencia_revision, name="evidencia_revision"),
+    path("evidencias/<int:pk>/reenviar/", evidencias.evidencia_reenvio, name="evidencia_reenvio"),
     path("actividades/<int:pk>/revision/", views.actividad_revision, name="actividad_revision"),
     path("actividades/<int:pk>/tareas/<int:tarea_pk>/", views.tarea_marcar, name="tarea_marcar"),
     # API móvil del Tubo

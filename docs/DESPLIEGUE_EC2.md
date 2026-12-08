@@ -476,3 +476,17 @@ sudo systemctl is-active laserena nginx
 ```
 
 Comprobar el portal del Tubo, el historial y el acceso HTTPS al terminar el rollback. En Git, la reversión de la candidata puede prepararse con `git revert <SHA_8A2>` sobre la rama de desarrollo para revisión.
+
+## 11. Etapa 8A.3 · Evidencias privadas
+
+Antes de aprobar una ventana, ensayar la [batería en MariaDB descartable](PRUEBAS_API_MOVIL.md#etapa-8a3--evidencias-privadas). Fijar el commit de la candidata y conservar un respaldo verificable de base y archivos privados. La migración `servicios.0017_evidencia_idempotencia` agrega dos columnas anulables y una restricción compuesta. Aplicarla con `manage.py migrate --noinput` y verificar `manage.py migrate --check` antes de iniciar Gunicorn. Las evidencias existentes conservan su nombre, archivo y estado.
+
+Con `MEDIA_X_ACCEL=false`, Gunicorn transmite mediante `FileResponse`. Con `MEDIA_X_ACCEL=true`, la ubicación `/media-protegida/` de Nginx debe ser `internal`, excluir enlaces simbólicos y apuntar al mismo directorio de archivos que `MEDIA_ROOT`. El bloque de ejemplo conserva `Cache-Control: private, no-store` y `X-Content-Type-Options: nosniff`. Ejecutar `sudo nginx -t` antes de recargar. Probar ambas modalidades en copias de ensayo, incluida la descarga JWT correcta, la denegación anónima y el acceso directo denegado al alias. Gunicorn necesita leer y escribir en el almacenamiento y Nginx solo necesita lectura si se activa la descarga delegada. Mantener el árbol privado fuera de ubicaciones públicas y restringir sus permisos a los procesos autorizados.
+
+### Rollback de 8A.3
+
+Pausar las cargas y conservar respaldo de la candidata. Seguir la sección 7 para detener Gunicorn y restaurar el commit y configuración Nginx anteriores. El esquema ampliado puede conservarse para un rollback de código porque las columnas de idempotencia admiten nulos. El cliente móvil debe detener el envío hasta recuperar el endpoint.
+
+Si se requiere revertir el esquema, hacerlo bajo el código candidato, con el servicio detenido y previa revisión de `manage.py migrate servicios 0016 --plan`. Ejecutar `manage.py migrate servicios 0016` después de ensayar el reverso en una copia. Se pierden las claves de reintento y sus huellas. Las filas de evidencias, validaciones, eventos de auditoría y archivos permanecen. Conciliar los intentos móviles pendientes antes de volver a habilitar cargas.
+
+Los fallos controlados de escritura o de base limpian el archivo recién creado y revierten los datos. Una caída abrupta del proceso o una falla del propio almacenamiento al borrar exige conciliación entre los archivos del árbol privado y las evidencias registradas. Investigar la diferencia con un respaldo, sin borrar archivos por nombre o fecha.
