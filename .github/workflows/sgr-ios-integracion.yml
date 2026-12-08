@@ -105,6 +105,7 @@ jobs:
           SLASH = /
           SGR_BASE_URL = https:$(SLASH)$(SLASH)127.0.0.1:18443
           CODE_SIGN_ENTITLEMENTS = Config/Ensayo-simulador.plist
+          ENABLE_DEBUG_DYLIB = NO
           XCCONFIG
           python - <<'PY'
           import plistlib
@@ -117,7 +118,8 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/SGRIntegracionBuild" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
           app="$RUNNER_TEMP/SGRIntegracionBuild/Build/Products/Ensayo-iphonesimulator/SGR.app"
           test "$(/usr/libexec/PlistBuddy -c 'Print :SGRBaseURL' "$app/Info.plist")" = https://127.0.0.1:18443
-          codesign -d --entitlements :- "$app" | grep -F 'SGRQA00001.cl.sgr.integracion.ios.ensayo'
+          codesign --verify "$app"
+          strings "$app/SGR" | grep -F 'SGRQA00001.cl.sgr.integracion.ios.ensayo'
       - name: Ejecutar el recorrido iOS contra el laboratorio
         working-directory: mobile/ios
         timeout-minutes: 12
