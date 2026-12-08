@@ -846,14 +846,19 @@ def resumen_matriz(request):
     })
 
 
-@solo_supervisor
-def resumen_agenda(request):
-    hoy = timezone.localdate()
+def plazos_compromisos(base, hoy):
     limite = hoy + timedelta(days=DIAS_COMPROMISO_PROXIMO)
-    base = compromisos_ambito(request.user).prefetch_related("historial")
     pendientes = base.exclude(estado="realizado")
     proximos = pendientes.filter(fecha_comprometida__gte=hoy, fecha_comprometida__lte=limite)
     vencidos = pendientes.filter(fecha_comprometida__lt=hoy).order_by("fecha_comprometida")
+    return pendientes, proximos, vencidos
+
+
+@solo_supervisor
+def resumen_agenda(request):
+    hoy = timezone.localdate()
+    base = compromisos_ambito(request.user).prefetch_related("historial")
+    pendientes, proximos, vencidos = plazos_compromisos(base, hoy)
     realizados = base.filter(estado="realizado")
     realizados_tarde = [compromiso for compromiso in realizados if compromiso.fuera_de_plazo]
     por_funcionario = (

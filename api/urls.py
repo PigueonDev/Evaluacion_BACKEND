@@ -1,7 +1,7 @@
 from django.urls import path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerSplitView
 
-from . import compromisos, evidencias, views
+from . import compromisos, evidencias, indicadores, views
 
 app_name = "api"
 
@@ -44,6 +44,16 @@ urlpatterns = [
     path("compromisos/<int:pk>/historial/", compromisos.compromiso_historial, name="compromiso_historial"),
     path("compromisos/<int:pk>/actividades/", compromisos.compromiso_actividades, name="compromiso_actividades"),
     path("compromisos/<int:pk>/reasignar/", compromisos.compromiso_reasignar, name="compromiso_reasignar"),
+    path("periodos/", indicadores.periodos_lista, name="periodos_lista"),
+    path("periodos/<int:pk>/", indicadores.periodo_detalle, name="periodo_detalle"),
+    path("metas/", indicadores.metas_lista, name="metas_lista"),
+    path("metas/<int:pk>/", indicadores.meta_detalle, name="meta_detalle"),
+    path("indicadores/", indicadores.indicadores, name="indicadores"),
+    path("indicadores/personales/", indicadores.indicadores_personales, name="indicadores_personales"),
+    path("indicadores/funcionarios/<int:pk>/", indicadores.indicador_funcionario, name="indicador_funcionario"),
+    path("indicadores/delegaciones/", indicadores.indicadores_delegaciones, name="indicadores_delegaciones"),
+    path("indicadores/delegaciones/<int:pk>/", indicadores.indicador_delegacion, name="indicador_delegacion"),
+    path("notificaciones/", indicadores.notificaciones, name="notificaciones"),
     # Documentación OpenAPI
     path("esquema/", SpectacularAPIView.as_view(), name="esquema"),
     path("swagger/", SpectacularSwaggerSplitView.as_view(url_name="api:esquema"), name="swagger"),

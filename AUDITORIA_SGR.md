@@ -323,3 +323,26 @@ Base verificada `9a11623d7add8bb3186a47e47b3894bbc2e52195` en `mejoras/etapa8a-a
 La línea base SQLite registró 243 aprobadas y una omitida entre 244 pruebas. Aprobaron las 17 nuevas. La regresión completa registró 260 aprobadas y una omitida entre 261 pruebas, sin fallos ni errores. Pasaron las comprobaciones de dependencias, Django y OpenAPI, y la migración se ensayó en ambos sentidos en SQLite. MariaDB sigue pendiente por `OperationalError 2003 / WinError 10013`. La entrega Nginx y Gunicorn queda pendiente de validación en un entorno de ensayo. Las pruebas usaron imágenes y almacenamiento sintéticos.
 
 [Contrato móvil](docs/API_MOVIL.md#etapa-8a3--evidencias-privadas) · [Resultados](docs/PRUEBAS_API_MOVIL.md#etapa-8a3--evidencias-privadas) · [Instalación y rollback](docs/DESPLIEGUE_EC2.md#11-etapa-8a3--evidencias-privadas)
+
+## Etapa 8A.4 · Metas, indicadores y notificaciones · 8 de diciembre de 2026
+
+Base GitHub verificada `1005ba9367cbc116155c044c03c524bd242d544f` en `mejoras/etapa8a-api-movil`. Se conservan las diez rutas solicitadas como operaciones de lectura. La API reutiliza el motor oficial, las reglas del calendario, el alcance de informes y los orígenes de avisos del portal.
+
+| Hallazgo | Corrección |
+| --- | --- |
+| El cálculo colectivo solicitaba metas, avances, reconocimientos y datos de actividad por cada colaborador. | Obtener insumos por lote para el mismo cálculo individual y colectivo. El redondeo del Tubo permanece en la función de modelo compartida. |
+| El centro web calculaba pendientes y alertas dentro de la vista HTML. | Extraer los datos compartidos y usar los mismos filtros y semáforo. Reusar el criterio del Tubo para avisos de plazo. |
+| Los ceros internos del motor podían confundirse con falta de configuración al exponerlos a clientes. | Enviar nulos en totales sin metas, configuración explícita y valores decimales como cadenas. |
+| El nombre OpenAPI `ambito` colisionó con el de compromisos al agregar el esquema colectivo. | Nombrar los dos enums por separado y validar el esquema sin advertencias. |
+
+| Archivos | Cambio |
+| --- | --- |
+| `api/indicadores.py`, `api/serializers_indicadores.py`, `api/urls.py`, `laserena/settings.py` | Rutas, permisos, filtros, serialización decimal y OpenAPI. |
+| `servicios/desempeno.py`, `servicios/models.py` | Insumos por lote, cálculo oficial y calendario precargable. |
+| `servicios/informes.py`, `servicios/views.py`, `oficina/transacciones.py` | Reutilización de alcance, notificaciones, plazos y días de ausencia. |
+| `api/tests_indicadores.py` | Batería sintética, autorización y medición de consultas. |
+| `AUDITORIA_SGR.md`, `docs/API_MOVIL.md`, `docs/PRUEBAS_API_MOVIL.md`, `docs/DESPLIEGUE_EC2.md` | Contrato, resultados, limitaciones y rollback. |
+
+SQLite registró 260 aprobadas y una omitida entre 261 casos en la línea base. Aprobaron las 14 pruebas nuevas. La regresión registró 274 aprobadas y una omitida entre 275 casos, sin fallos ni errores. Pasaron las comprobaciones de dependencias, Django y OpenAPI. MariaDB permanece pendiente por `OperationalError 2003 / WinError 10013`. Sigue pendiente la validación operativa de Gunicorn y Nginx de 8A.3. No hay cambios de esquema en 8A.4. El alcance histórico se atribuye a la ficha vigente, como en los informes. Se conservan el 85 % de ponderadores PYG y la penalización parametrizada por reclamos.
+
+[Contrato](docs/API_MOVIL.md#etapa-8a4--períodos-metas-indicadores-y-notificaciones) · [Pruebas](docs/PRUEBAS_API_MOVIL.md#etapa-8a4--indicadores) · [Rollback](docs/DESPLIEGUE_EC2.md#12-etapa-8a4--consultas-de-indicadores)

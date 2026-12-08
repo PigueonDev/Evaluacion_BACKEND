@@ -144,7 +144,7 @@ class Periodo(models.Model):
 	def fechas_no_computables(self):
 		if self.pk is None:
 			return frozenset()
-		return frozenset(self.dias_no_computables.values_list("fecha", flat=True))
+		return frozenset(dia.fecha for dia in self.dias_no_computables.all())
 
 	def contar_dias_laborales(self, desde, hasta):
 		return contar_dias_laborales(desde, hasta, self.fechas_no_computables)
@@ -260,13 +260,22 @@ class Meta(models.Model):
 			return queryset.filter(**{f"{campo}__cargo": self.cargo})
 		return queryset.none()
 
-	def compromisos_del_periodo(self):
+	@staticmethod
+	def compromisos_computables(periodo):
 		compromisos = Compromiso.objects.filter(
-			activo=True, fecha_comprometida__gte=self.periodo.fecha_inicio, fecha_comprometida__lte=self.periodo.fecha_termino,
+			activo=True, fecha_comprometida__range=(periodo.fecha_inicio, periodo.fecha_termino),
 		)
 		# Las solicitudes cuyo responsable es el delegado no entran a la tasa del tubo.
-		compromisos = compromisos.exclude(responsable__cargo__nombre__iexact="Delegado")
-		return self._filtrar_responsable(compromisos, "responsable")
+		return compromisos.exclude(responsable__cargo__nombre__iexact="Delegado")
+
+	def compromisos_del_periodo(self):
+		return self._filtrar_responsable(self.compromisos_computables(self.periodo), "responsable")
+
+	@staticmethod
+	def tasa_tubo(total, realizados):
+		if not total:
+			return Decimal(0)
+		return (Decimal(realizados * 100) / total).quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
 
 	@property
 	def avance_aprobado(self):
@@ -274,10 +283,7 @@ class Meta(models.Model):
 		if self.item.tipo_medicion == "tasa_tubo":
 			compromisos = self.compromisos_del_periodo()
 			conteos = compromisos.aggregate(total=Count("pk"), realizados=Count("pk", filter=Q(estado="realizado")))
-			if not conteos["total"]:
-				return Decimal(0)
-			tasa = Decimal(conteos["realizados"] * 100) / conteos["total"]
-			return tasa.quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
+			return self.tasa_tubo(conteos["total"], conteos["realizados"])
 		actividades = Actividad.objects.puntuables().filter(periodo=self.periodo, item=self.item)
 		return self._filtrar_responsable(actividades, "funcionario").count()
 

@@ -101,3 +101,41 @@ interface EvidenciasApi {
 ```
 
 Si el token expira durante un reintento, renueva el acceso y vuelve a enviar los mismos datos con la misma clave. La descarga de API lleva JWT en el encabezado y sigue funcionando aunque el dispositivo carezca de sesión de Django.
+
+## Etapa 8A.4 · Períodos, metas, indicadores y notificaciones
+
+Las diez rutas son de lectura y usan un token JWT de acceso. Se conservan las rutas propuestas. `/api/indicadores/` resuelve el ámbito habitual del perfil y las rutas específicas sirven para navegación o comparaciones de clientes móviles.
+
+| Ruta GET | Resultado | Filtros |
+| --- | --- | --- |
+| `/api/periodos/` | Página de períodos por fecha de inicio, más reciente primero. | `estado` (`abierto` o `cerrado`), `vigente` (`true` o `false`) |
+| `/api/periodos/{id}/` | Datos del trimestre, días computables y umbrales configurados. | |
+| `/api/metas/` | Página de metas autorizadas. Para un colaborador prevalece la personal por ítem y se usa la del cargo si falta la personal. | `periodo`, `delegacion`, `funcionario`, `cargo` |
+| `/api/metas/{id}/` | Datos de la meta y versiones registradas de objetivo y ponderador. | |
+| `/api/indicadores/` | Municipal para Coordinación, de la delegación para Supervisión y propio para Administrativo. | `periodo`, `delegacion`, `cargo` |
+| `/api/indicadores/personales/` | Cumplimiento de la ficha activa de la cuenta. | `periodo` |
+| `/api/indicadores/funcionarios/{id}/` | Cumplimiento de la ficha autorizada, incluidos registros históricos elegibles. | `periodo` |
+| `/api/indicadores/delegaciones/` | Página de indicadores colectivos. | `periodo`, `delegacion`, `cargo`, `semaforo` |
+| `/api/indicadores/delegaciones/{id}/` | Indicador colectivo de la delegación autorizada. | `periodo`, `cargo` |
+| `/api/notificaciones/` | Página de avisos del centro de notificaciones y de los plazos existentes del Tubo. | `tipo` |
+
+`periodo` y los demás identificadores son enteros positivos. Si no se indica período, metas e indicadores usan el de `periodo_del_panel()` o, cuando no hay un abierto, el último disponible. `vigente=true` selecciona el período abierto elegido por el panel, que puede ser el abierto más reciente cuando la fecha cae fuera de los abiertos. El historial corta el cálculo al fin del período. Conserva la adscripción vigente de la ficha, igual que el informe web. El colectivo usa fichas activas como los paneles. Las fichas sin metas salen del promedio.
+
+Las páginas usan `pagina` y `tamano`, con 20 por defecto y máximo 100. Sus campos son `total`, `siguiente`, `anterior` y `resultados`. Los errores `400` indican filtros mal formados, `401` ausencia o invalidez del token, `403` falta de perfil o ámbito operativo y `404` recurso inexistente o fuera de alcance.
+
+### Decimales, ceros y nulos
+
+Los porcentajes y otros resultados decimales viajan como cadenas con punto decimal, sin signo `%`. Por ejemplo, `"120.00"` significa 120 %, `"41.6625"` conserva la precisión de cálculo y `"0"` es cero calculado. Los clientes deben usar un tipo decimal y presentar el semáforo que envía el servidor. El semáforo y el mínimo colectivo son resultados distintos. Los totales de fichas sin metas y el promedio de una delegación sin fichas con metas son `null`. La ausencia de metas también devuelve `filas: []`, `configuracion: "sin_metas"` y `semaforo: "sin_metas"` en el personal. `meta_original` usa la base registrada del ajuste por ausencia cuando existe, y `meta_ajustada` es el objetivo oficial del período. Los ajustes se informan sin motivos de ausencia ni datos de contacto.
+
+### Alcance y notificaciones
+
+Coordinación mantiene el alcance municipal del SGR. Supervisión, incluido PYG con ese perfil, conserva el ámbito de su delegación usado por los informes web. Administrativo consulta su ficha y sus metas efectivas. TI técnico queda fuera del alcance operativo. Las cuentas inactivas y las fichas operativas inactivas carecen de acceso según las reglas vigentes. La configuración de metas, ponderadores y períodos permanece en las vistas administrativas.
+
+Los avisos se recalculan en cada consulta y traen `tipo`, `recurso`, `recurso_id` y `url` relativa para navegación. Los tipos son `actividad_pendiente`, `actividad_antecedentes`, `cumplimiento_bajo`, `metas_faltantes`, `ponderadores_incompletos`, `compromiso_vencido` y `compromiso_proximo`. Se conserva la ventana de revisión del centro web. Los compromisos usan el vencimiento y la ventana de siete días del resumen web. Para un Administrativo se incluyen los compromisos a su cargo. Los avisos no tienen estado de lectura. Las respuestas de estas rutas usan `Cache-Control: private, no-store`.
+
+```bash
+curl --fail-with-body "$SGR_URL/api/indicadores/personales/?periodo=12" \
+  -H "Authorization: Bearer $SGR_ACCESS"
+curl --fail-with-body "$SGR_URL/api/notificaciones/?tipo=actividad_antecedentes&tamano=10" \
+  -H "Authorization: Bearer $SGR_ACCESS"
+```

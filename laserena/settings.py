@@ -251,6 +251,8 @@ SPECTACULAR_SETTINGS = {
         "EstadoCartaEnum": "oficina.models.Carta.ESTADOS",
         "EstadoActividadEnum": "servicios.models.Actividad.ESTADOS",
         "EstadoCompromisoEnum": "servicios.models.Compromiso.ESTADOS",
+        "AmbitoIndicadorEnum": "api.serializers_indicadores.AMBITOS_INDICADOR",
+        "AmbitoCompromisoEnum": "servicios.models.Compromiso.AMBITOS",
     },
     "TAGS": [
         {"name": "Autenticación JWT", "description": "Obtención, renovación, verificación y revocación de tokens."},

@@ -490,3 +490,9 @@ Pausar las cargas y conservar respaldo de la candidata. Seguir la sección 7 par
 Si se requiere revertir el esquema, hacerlo bajo el código candidato, con el servicio detenido y previa revisión de `manage.py migrate servicios 0016 --plan`. Ejecutar `manage.py migrate servicios 0016` después de ensayar el reverso en una copia. Se pierden las claves de reintento y sus huellas. Las filas de evidencias, validaciones, eventos de auditoría y archivos permanecen. Conciliar los intentos móviles pendientes antes de volver a habilitar cargas.
 
 Los fallos controlados de escritura o de base limpian el archivo recién creado y revierten los datos. Una caída abrupta del proceso o una falla del propio almacenamiento al borrar exige conciliación entre los archivos del árbol privado y las evidencias registradas. Investigar la diferencia con un respaldo, sin borrar archivos por nombre o fecha.
+
+## 12. Etapa 8A.4 · Consultas de indicadores
+
+El cambio usa el esquema instalado en 8A.3 y carece de nuevas migraciones. Antes de autorizar una ventana, ensayar la batería de indicadores en MariaDB descartable, ejecutar `check`, `migrate --check` y la validación de OpenAPI. En ensayo, comparar una ficha y su delegación contra el panel y un informe del mismo período. Verificar con JWT el aislamiento entre delegaciones y el encabezado `Cache-Control: private, no-store`. Confirmar que el proxy respete ese encabezado y las restricciones de la ruta.
+
+Para rollback, usar el procedimiento de código de la sección 7 con el SHA exacto previo a 8A.4 y comprobar el panel, informes y operaciones de 8A.3. Esta etapa no requiere reversión de esquema. Mantener publicada para los clientes móviles la disponibilidad de las rutas correspondiente a la revisión instalada.
