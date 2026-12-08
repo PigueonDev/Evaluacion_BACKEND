@@ -66,7 +66,19 @@ Para reproducir la parte HTTP, prepara MariaDB local con base `sgr_ios_ci`, expo
 
 La [regresión macOS](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48079974374) sobre `ef2aee161f6551e871874cc29f37f7c80c29bdcb` pasó. Ejecutó 16 XCTest y dos XCUITest de demostración, con cero fallos y omisiones. Xcode 16.4 y Swift 6.1.2 compilaron Ensayo y Producción para simulador. La inspección del paquete de Producción confirmó ATS, configuración vacía, política de cámara/selector y ausencia del modo sintético.
 
+La [regresión macOS del ajuste del laboratorio](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48154703671) sobre `c627b256efd1ab10eb2023628c5d5eb1370ed84b` volvió a aprobar esas 18 pruebas, la compilación de Producción y la comprobación de su paquete. La prueba de integración real se ejecuta en un workflow separado.
+
 El workflow [de integración HTTPS](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/workflows/sgr-ios-integracion.yml) monta un laboratorio local y usa XCUITest sobre la app real. Usar una imagen de prueba solo para alimentar el selector no sustituye la carga ni la descarga del servidor. Cámara física, firma, TestFlight, instalación en la EC2 municipal y aceptación por la Municipalidad son comprobaciones separadas.
+
+El 8 de diciembre de 2026 pasaron el montaje de MariaDB, Nginx y Gunicorn y la comprobación HTTPS desde macOS. El panel de la aplicación no apareció después de enviar el formulario de acceso en [48079974445](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48079974445) ni en [48082790603](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48082790603). Ambas ejecuciones fallaron en ese punto. Las acciones posteriores del caso no aportan evidencia de éxito. El primer log registró una conexión rechazada a `::1:18443`; Nginx estaba configurado para IPv4. La captura del segundo intento muestra el error al recuperar la sesión incluso antes de escribir las credenciales. El binario se había generado sin firma. El [resultado y capturas del segundo intento](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48082790603/artifacts/16180097445) son evidencia diagnóstica, con retención de siete días.
+
+El laboratorio ahora configura IPv4 explícito, comprueba la URL empaquetada y usa una firma local de simulador con un grupo Keychain dedicado a Ensayo. La configuración solo se genera en el ejecutor descartable. El proceso conserva la validación TLS y utiliza el almacenamiento de sesión real de la app.
+
+En la [prueba IPv4 sin firma](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48154703635), la comprobación previa desde el simulador obtuvo 200 por HTTPS y quedó registrada en Nginx. El formulario de la app no llegó a emitir `POST /api/token/` y el caso agotó su tiempo. La evidencia orienta el diagnóstico al inicio de sesión local y motivó la firma del laboratorio.
+
+Xcode completó la [primera compilación y firma local](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48157752356) sobre `18ad9f300b8c39a4eefc9f57c20d26b222abaa44`. La comprobación posterior falló porque buscó el entitlement de Keychain en los metadatos de firma. Xcode lo había generado como entitlement simulado y lo había enlazado en la biblioteca de depuración. Se ajustó su verificación para el ejecutable de ensayo y el caso de interfaz ahora termina al faltar el panel autenticado.
+
+Se conservaron dos capturas originales de diagnóstico del segundo intento. [Restauración antes de escribir credenciales](../evidencias/etapa8b/01-simulador-error-restauracion.png) · [Resultado tras enviar el formulario](../evidencias/etapa8b/02-simulador-error-ingreso.png)
 
 ### Correspondencia con EVA4
 

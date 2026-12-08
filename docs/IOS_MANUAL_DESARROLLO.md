@@ -11,7 +11,7 @@ xcodegen generate
 open SGR.xcodeproj
 ```
 
-Selecciona **SGR-Ensayo**, elige un iPhone disponible y usa **Product → Test**. La compilación y pruebas de simulador funcionan sin Apple Developer Program ni firma de distribución. Para ejecutar sin servidor, agrega `--demo` a los argumentos de **Run** del esquema. Usa `demo` y una contraseña sintética no vacía.
+Selecciona **SGR-Ensayo** y elige un iPhone disponible. Para la regresión habitual ejecuta los comandos de abajo o selecciona las pruebas en el navegador de Xcode. `LiveIntegrationTests` requiere el laboratorio HTTPS y su propia base sintética. La compilación y las pruebas de simulador funcionan sin Apple Developer Program ni firma de distribución. Para ejecutar sin servidor, agrega `--demo` a los argumentos de **Run** del esquema. Usa `demo` y una contraseña sintética no vacía.
 
 ```bash
 xcodebuild -version
@@ -19,6 +19,7 @@ xcodebuild -list -project SGR.xcodeproj
 xcrun simctl list devices available
 xcodebuild test -project SGR.xcodeproj -scheme SGR-Ensayo \
   -destination 'platform=iOS Simulator,id=<UDID_DEL_IPHONE>' \
+  -skip-testing:SGRUITests/LiveIntegrationTests \
   -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
 xcodebuild build -project SGR.xcodeproj -scheme SGR-Produccion \
   -configuration Produccion -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
@@ -49,3 +50,26 @@ Cierra sesión y distribuye la revisión iOS previa que haya sido validada, seg�
 4. Con un equipo personal puede ensayarse en un dispositivo propio sujeto a las limitaciones de Apple. El simulador de GitHub no requiere firma de distribución. Una app firmada para dispositivo y TestFlight requieren capacidades y cuentas que el repositorio no contiene. Conserva certificados, perfiles y claves privadas fuera del repositorio y de los artefactos.
 
 Esta revisión mantiene iOS 16 como objetivo de despliegue. Consultar el runtime que realmente ejecutó las pruebas antes de declarar compatibilidad comprobada con un dispositivo.
+
+Para la instalación de ensayo por terminal, inicia sesión en el equipo autorizado desde Xcode y define los identificadores que le pertenecen. Usa el UDID que muestra `xctrace` para el destino de Xcode y el identificador de `devicectl` para instalar. Ejecuta desde `mobile/ios` con `Config/Ensayo.local.xcconfig` ya configurado.
+
+```bash
+xcodegen generate
+xcrun xctrace list devices
+xcrun devicectl list devices
+SGR_APPLE_TEAM='ID_DEL_EQUIPO_AUTORIZADO'
+SGR_BUNDLE_ID='IDENTIFICADOR_IOS_DE_ENSAYO_AUTORIZADO'
+SGR_IPHONE_UDID='UDID_DEL_IPHONE_EN_XCODE'
+SGR_COREDEVICE='IDENTIFICADOR_DEL_IPHONE_EN_DEVICECTL'
+
+xcodebuild build -project SGR.xcodeproj -scheme SGR-Ensayo \
+  -configuration Ensayo -destination "id=$SGR_IPHONE_UDID" \
+  -derivedDataPath DerivedData -allowProvisioningUpdates \
+  "DEVELOPMENT_TEAM=$SGR_APPLE_TEAM" "PRODUCT_BUNDLE_IDENTIFIER=$SGR_BUNDLE_ID" \
+  CODE_SIGN_STYLE=Automatic &&
+xcrun devicectl device install app --device "$SGR_COREDEVICE" \
+  DerivedData/Build/Products/Ensayo-iphoneos/SGR.app &&
+xcrun devicectl device process launch --device "$SGR_COREDEVICE" "$SGR_BUNDLE_ID"
+```
+
+La secuencia de instalación requiere el dispositivo físico y el aprovisionamiento del equipo. Su ejecución queda pendiente de esos recursos.
