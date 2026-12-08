@@ -25,17 +25,22 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      - uses: android-actions/setup-android@v3
       - name: Instalar SDK de compilación
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          sdk_bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+          test -x "$sdk_bin/sdkmanager"
+          echo "$sdk_bin" >> "$GITHUB_PATH"
+          "$sdk_bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
       - name: Compilar Android
-        run: ./gradlew --no-daemon :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
       - name: Publicar APK de ensayo
         uses: actions/upload-artifact@v4
         with:
           name: sgr-android-ensayo
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Analizar el APK con Android Lint
+        run: ./gradlew --no-daemon :app:lintDebug
       - name: Habilitar emulación acelerada en el ejecutor
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
