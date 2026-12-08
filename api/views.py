@@ -5,7 +5,7 @@ from django.db.models import ProtectedError, Q
 from django.http import Http404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, OpenApiResponse, PolymorphicProxySerializer, extend_schema
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -109,9 +109,6 @@ RESPUESTAS_EXPORTACION = {
 
 # --- Autenticación JWT ------------------------------------------------------------------------------
 
-EJEMPLO_TOKEN = {"access": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…", "refresh": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…", "perfil": "Administrador"}
-
-
 class _ConLimiteDeIntentos:
     """Limita los intentos por IP (10 por minuto por defecto) para frenar ataques de fuerza bruta."""
 
@@ -122,15 +119,24 @@ class _ConLimiteDeIntentos:
 
         return [ScopedRateThrottle()]
 
+    def finalize_response(self, request, response, *args, **kwargs):
+        respuesta = super().finalize_response(request, response, *args, **kwargs)
+        respuesta["Cache-Control"] = "private, no-store"
+        return respuesta
+
+
+class TokensRenovadosSerializer(serializers.Serializer):
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+
+
+ERROR_429_JWT = OpenApiResponse(ErrorSerializer, description="Se alcanzó el límite de solicitudes de autenticación.")
+
 
 @extend_schema(
     tags=["Autenticación JWT"], auth=[],
     summary="Obtener el token de acceso y el de renovación",
     description="Entrega un **token de acceso** (`access`, 15 min) y un **token de renovación** (`refresh`, 8 h) a una cuenta activa del SGR. Los nombres `username`, `password`, `access` y `refresh` son los del estándar JWT de SimpleJWT. Copia el valor de `access` en el botón **Authorize** (Autorizar) de Swagger.",
-    examples=[
-        OpenApiExample("Credenciales", value={"username": "admin.demo", "password": "CLAVE_DEL_ENTORNO_DE_PRUEBA"}, request_only=True),
-        OpenApiExample("Tokens emitidos", value=EJEMPLO_TOKEN, response_only=True, status_codes=["200"]),
-    ],
     responses={200: TokenRespuestaSerializer, 400: ERROR_400, 401: OpenApiResponse(ErrorSerializer, description="Usuario o contraseña incorrectos, o cuenta sin perfil SGR.", examples=[
         OpenApiExample("Credenciales inválidas", value={"error": {"codigo": 401, "tipo": "no_autenticado", "mensaje": "Usuario o contraseña incorrectos, o la cuenta no tiene un perfil activo del SGR."}}),
     ]), 429: OpenApiResponse(ErrorSerializer, description="Demasiados intentos desde la misma IP.")},
@@ -143,21 +149,21 @@ class ObtenerTokenView(_ConLimiteDeIntentos, TokenObtainPairView):
     tags=["Autenticación JWT"], auth=[],
     summary="Renovar el token de acceso",
     description="Recibe el token de renovación (`refresh`) y entrega un token de acceso nuevo **y un token de renovación nuevo**: el anterior queda en la lista negra (rotación).",
-    responses={200: OpenApiResponse(description="Nuevo token de acceso y nuevo token de renovación."), 400: ERROR_400, 401: ERROR_401},
+    responses={200: TokensRenovadosSerializer, 400: ERROR_400, 401: ERROR_401, 429: ERROR_429_JWT},
 )
 class RenovarTokenView(_ConLimiteDeIntentos, TokenRefreshView):
     pass
 
 
 @extend_schema(tags=["Autenticación JWT"], auth=[], summary="Verificar un token", description="Responde 200 si el token es válido y no ha vencido; 401 si no lo es.",
-    responses={200: OpenApiResponse(description="Token válido."), 401: ERROR_401})
+    responses={200: OpenApiResponse(response={"type": "object", "additionalProperties": False}, description="Confirmación JSON."), 400: ERROR_400, 401: ERROR_401, 429: ERROR_429_JWT})
 class VerificarTokenView(_ConLimiteDeIntentos, TokenVerifyView):
     pass
 
 
 @extend_schema(tags=["Autenticación JWT"], auth=[], summary="Cerrar sesión (revocar el token de renovación)",
     description="Agrega el token de renovación a la lista negra: ya no sirve para pedir tokens de acceso nuevos.",
-    responses={200: OpenApiResponse(description="Token de renovación revocado."), 401: ERROR_401})
+    responses={200: OpenApiResponse(response={"type": "object", "additionalProperties": False}), 400: ERROR_400, 401: ERROR_401, 429: ERROR_429_JWT})
 class RevocarTokenView(_ConLimiteDeIntentos, TokenBlacklistView):
     pass
 
@@ -180,13 +186,6 @@ def perfil_actual(request):
 
 
 # --- Mantenedor 1: usuarios ---------------------------------------------------------------------------
-
-EJEMPLO_USUARIO = {
-    "usuario": "territorial.norte", "nombres": "Paula", "apellidos": "Rojas", "correo": "paula.rojas@laserena.cl",
-    "perfil": "Administrativo", "activo": True, "identificador": "F-210", "delegacion": 1, "cargo": 5, "codigo_area": "COM2",
-    "clave": "Territorio-Norte-2026", "clave_confirmacion": "Territorio-Norte-2026",
-}
-
 
 def _usuarios_visibles(user):
     usuarios = User.objects.filter(is_staff=False, is_superuser=False).select_related("perfil_sgr__delegacion", "perfil_sgr__cargo").prefetch_related("groups").order_by("username")
@@ -213,7 +212,6 @@ def _serializer_usuario(request):
     methods=["POST"], tags=["Usuarios"], summary="Crear usuario (solo Administrador)",
     description="Crea la cuenta, la asigna a su perfil y crea su ficha de funcionario. La contraseña se valida con las políticas de Django y nunca se devuelve.",
     request=UsuarioEntradaSerializer,
-    examples=[OpenApiExample("Nuevo Administrativo", value=EJEMPLO_USUARIO, request_only=True)],
     responses={201: UsuarioAdminSerializer, **ERRORES_ESCRITURA},
 )
 @api_view(["GET", "POST"])
@@ -273,7 +271,7 @@ def usuario_detalle(request, pk):
 
 EJEMPLO_CARTA = {
     "fecha_ingreso": "2026-11-16", "numero_oficina_partes": "4521", "destinatario": "delegado", "tipo": "solicitud",
-    "remitente": "Junta de Vecinos Las Rosas", "contacto_remitente": "+56 9 8765 4321", "asunto": "Poda de árboles en pasaje Los Aromos",
+    "remitente": "Organización sintética", "asunto": "Poda de árboles en pasaje Los Aromos",
     "detalle": "Solicitan poda por riesgo de caída de ramas.", "delegacion": 1, "estado": "ingresada", "plazo_respuesta": "2026-11-30",
 }
 
@@ -400,9 +398,9 @@ def cartas_exportar(request, formato):
 # --- Transacción: registrar actividad ---------------------------------------------------------------------
 
 EJEMPLO_ACTIVIDAD = {
-    "fecha": "2026-11-17", "periodo": 2, "item": 7, "descripcion": "Taller de huertos urbanos con la JJVV Villa Alegre",
-    "accion": "Se coordinó el taller y se inscribieron 25 vecinos.", "contacto": "María González (presidenta)", "telefono": "+56 9 1234 5678",
-    "solicitante": "Junta de Vecinos Villa Alegre", "derivado_a": None, "compromiso": None,
+    "fecha": "2026-11-17", "periodo": 2, "item": 7, "descripcion": "Taller sintético",
+    "accion": "Se coordinó el taller y se inscribieron 25 vecinos.",
+    "solicitante": "Organización sintética", "derivado_a": None, "compromiso": None,
     "tareas": [{"descripcion": "Gestión de sillas"}, {"descripcion": "Gestión de afiches y WhatsApp"}],
 }
 

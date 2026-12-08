@@ -232,7 +232,7 @@ SPECTACULAR_SETTINGS = {
         "Los listados vienen paginados con `total`, `siguiente`, `anterior` y `resultados`."
     ),
     "VERSION": "1.0.0",
-    "CONTACT": {"name": "Cristhopher Rubio y Rodrigo Álvarez · INACAP La Serena"},
+    "CONTACT": {"name": "Equipo SGR"},
     "SERVE_INCLUDE_SCHEMA": False,
     # La documentación no autentica: un Bearer ausente o inválido no debe ocultar el esquema ni los serializers.
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
