@@ -15,6 +15,8 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      SGR_ANDROID_CI: "true"
     defaults:
       run:
         working-directory: mobile/android
@@ -25,6 +27,8 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - name: Instalar SDK de compilación
         run: |
           sdk_bin="$ANDROID_HOME/cmdline-tools/latest/bin"
@@ -32,7 +36,7 @@ jobs:
           echo "$sdk_bin" >> "$GITHUB_PATH"
           "$sdk_bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
       - name: Compilar Android
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon --max-workers=4 :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
       - name: Publicar APK de ensayo
         uses: actions/upload-artifact@v4
         with:
