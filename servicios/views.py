@@ -30,6 +30,7 @@ from laserena.permisos import (
 )
 
 from .desempeno import periodo_del_panel, resumen_equipo
+from .bandejas import ESTADOS_EN_REVISION, actividades_para_revision, evidencias_para_revision, puede_revisar
 from .graficos import barras, linea, por_semana
 from .personas import buscar_personas
 from .forms import ActividadForm, CasoForm, CompromisoForm, EvidenciaForm, GestionForm, ReasignacionCompromisoForm, RevisionEvidenciaForm, RevisionForm, TareaFormSet
@@ -344,10 +345,7 @@ def tarea_marcar(request, pk, tarea_pk):
 
 @con_permiso("servicios.aprobar_evidencia")
 def evidencias(request):
-    queryset = _evidencias_ambito(request.user).exclude(autor=request.user)
-    perfil = perfil_funcionario(request.user)
-    if perfil:
-        queryset = queryset.exclude(actividad__funcionario=perfil)
+    queryset = evidencias_para_revision(_evidencias_ambito(request.user), request.user)
     estado = parametro_permitido(request, "estado", [*dict(Evidencia.ESTADOS), "todas"]) or "pendiente"
     if estado != "todas":
         queryset = queryset.filter(estado=estado)
@@ -391,13 +389,12 @@ def evidencia_revisar(request, pk):
 
 @solo_supervisor
 def aprobaciones(request):
-    base = _actividades_ambito(request.user).prefetch_related("tareas")
+    if not puede_revisar(request.user, "actividad"):
+        return render(request, "institucional/denegado.html", status=403)
     hoy = timezone.localdate()
-    pendientes = base.filter(estado__in=("pendiente", "antecedentes"), fecha__gte=inicio_semana(hoy))
-    perfil = perfil_funcionario(request.user)
-    if perfil:
-        pendientes = pendientes.exclude(funcionario=perfil)
-    revisadas = base.filter(estado__in=["validada", "rechazada"], fecha__gte=inicio_semana(hoy))
+    base = actividades_para_revision(_actividades_ambito(request.user), request.user, hoy)
+    pendientes = base.filter(estado__in=ESTADOS_EN_REVISION, fecha__gte=inicio_semana(hoy)).prefetch_related("tareas")
+    revisadas = base.filter(estado__in=["validada", "rechazada"], fecha__gte=inicio_semana(hoy)).select_related("revisada_por")
     contexto = {
         "pendientes": pendientes,
         "revisadas": revisadas[:20],

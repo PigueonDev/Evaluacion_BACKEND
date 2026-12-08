@@ -1,11 +1,12 @@
 from django import forms
 from django.core.exceptions import ValidationError
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 
-from institucional.models import Delegacion, Funcionario, Territorio, UnidadMunicipal
+from institucional.models import Delegacion, Funcionario, Territorio
 
 from .matriz import SECTORES_POR_DELEGACION
-from .models import MAXIMO_GESTIONES_POR_CASO, MOTIVO_RECHAZO_MAX, SUBATENCIONES_POR_TIPO, SUBATENCIONES_SOCIALES, TELEFONO_ACTIVIDAD, TIPOS_ATENCION_SOCIAL, Actividad, Caso, Compromiso, Gestion, ItemMedicion, Periodo, Servicio, normalizar_solicitante_tubo
+from .catalogos import items_registrables, servicios_activos, subtipos_activos, tipos_activos, unidades_activas
+from .models import MAXIMO_GESTIONES_POR_CASO, MOTIVO_RECHAZO_MAX, SUBATENCIONES_POR_TIPO, SUBATENCIONES_SOCIALES, TELEFONO_ACTIVIDAD, TIPOS_ATENCION_SOCIAL, Actividad, Caso, Compromiso, Gestion, Periodo, normalizar_solicitante_tubo
 
 FECHA = {"type": "date", "class": "form-control"}
 
@@ -67,15 +68,12 @@ class ActividadForm(forms.ModelForm):
 			for campo in ("fecha", "periodo", "motivo_ingreso_tardio"):
 				self.fields[campo].disabled = True
 		# La tasa del tubo se calcula con los compromisos; no se registra como actividad.
-		items = ItemMedicion.objects.filter(activo=True).exclude(tipo_medicion="tasa_tubo")
 		titular = funcionario or (self.instance.funcionario if self.instance.pk else None)
-		if titular is not None and titular.cargo.funciones.exists():
-			items = items.filter(pk__in=titular.cargo.funciones.values("pk"))
-		self.fields["item"].queryset = items
-		self.fields["derivado_a"].queryset = UnidadMunicipal.objects.filter(activa=True)
+		self.fields["item"].queryset = items_registrables(titular.cargo_id if titular else None)
+		self.fields["derivado_a"].queryset = unidades_activas()
 		self.fields["derivado_a"].required = False
 		self.fields["derivado_a"].empty_label = "Sin derivación"
-		self.fields["servicio"].queryset = Servicio.objects.filter(activo=True)
+		self.fields["servicio"].queryset = servicios_activos()
 		self.fields["servicio"].required = False
 		self.fields["solicitante"].required = False
 		self.fields["contacto"].required = False
@@ -277,14 +275,12 @@ class CasoForm(forms.ModelForm):
 		for nombre in ("fecha_ingreso", "fecha_programada_visita", "fecha_visita", "fecha_entrega_informe", "fecha_entrega_beneficio"):
 			self.fields[nombre].input_formats = ["%Y-%m-%d"]
 		self.fields["fecha_ingreso"].required = False
-		from .models import SubtipoAtencion, TipoAtencion
-
-		tipos = list(TipoAtencion.objects.filter(activo=True).prefetch_related("subtipos"))
+		tipos = list(tipos_activos().prefetch_related(Prefetch("subtipos", queryset=subtipos_activos())))
 		if tipos:
 			self.fields["tipo_atencion"].choices = [("", "Sin tipo")] + [(tipo.codigo, tipo.nombre) for tipo in tipos]
 			grupos = []
 			for tipo in tipos:
-				opciones = [(sub.codigo, sub.nombre) for sub in tipo.subtipos.all() if sub.activo]
+				opciones = [(sub.codigo, sub.nombre) for sub in tipo.subtipos.all()]
 				if opciones:
 					grupos.append((tipo.nombre, opciones))
 			self.fields["sub_atencion"].choices = [("", "Sin subatención")] + grupos
@@ -448,7 +444,7 @@ class CompromisoForm(forms.ModelForm):
 		self.fields["observacion"].required = False
 		self.fields["rut"].required = False
 		self.fields["telefono"].required = False
-		self.fields["area_apoyo"].queryset = UnidadMunicipal.objects.filter(activa=True)
+		self.fields["area_apoyo"].queryset = unidades_activas()
 		self.fields["area_apoyo"].required = False
 		self.fields["area_apoyo"].empty_label = "Sin apoyo de otra unidad"
 		if delegacion is not None:

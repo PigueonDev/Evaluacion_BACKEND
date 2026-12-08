@@ -90,3 +90,30 @@ DB_ENGINE=sqlite DEBUG=True python manage.py spectacular --validate --fail-on-wa
 La línea base y la regresión completa usaron un hasher rápido solo en el proceso de pruebas. Las pruebas verifican metas históricas y efectivas, ausencias y feriados, puntuación y exclusiones, tope, Tubo, reconocimientos, ponderadores PYG, valores nulos, resultados de equipo, perfiles, aislamiento, avisos y contrato JWT en Swagger y ReDoc. La omisión histórica de SQLite corresponde a un caso que exige bloqueo de fila.
 
 La medición de acceso a datos usó `CaptureQueriesContext` sobre peticiones autenticadas con datos sintéticos. Al pasar de 4 a 28 fichas, el indicador municipal mantuvo 10 consultas, el listado de delegaciones 12 y las notificaciones 18. La comparación mide consultas, no tiempos de respuesta. El filtro colectivo por semáforo calcula el ámbito filtrado antes de paginar porque el color se deriva del motor. El catálogo paginado sin semáforo calcula solo las delegaciones de la página.
+
+## Etapa 8A.5 · Catálogos y aprobaciones
+
+Ejecutar con datos sintéticos en una base descartable.
+
+```bash
+python -m pip check
+DB_ENGINE=sqlite DEBUG=True python manage.py test api.tests_catalogos api.tests_aprobaciones --noinput
+DB_ENGINE=sqlite DEBUG=True python manage.py test --noinput
+DB_ENGINE=sqlite DEBUG=True python manage.py check
+DB_ENGINE=sqlite DEBUG=True python manage.py makemigrations --check --dry-run
+DB_ENGINE=sqlite DEBUG=True python manage.py spectacular --validate --fail-on-warn
+```
+
+| Verificación del 8 de diciembre de 2026 | Resultado |
+| --- | --- |
+| Base `7a214f25dd67db706fea8fa13f229ab10161f105` | SQLite: 275 ejecutadas, 274 aprobadas, una omitida, sin fallos ni errores. |
+| Suites dirigidas | 12 ejecutadas y 12 aprobadas con la configuración habitual. |
+| Regresión SQLite | 287 ejecutadas, 286 aprobadas, una omitida, sin fallos ni errores. |
+| Comprobaciones | `pip check`, `check`, `makemigrations --check --dry-run` y `spectacular --validate --fail-on-warn` aprobados. |
+| MariaDB descartable | El intento sobre `127.0.0.1:3306` se bloqueó antes de crear la base temporal con `OperationalError 2003 / WinError 10013`. |
+
+La línea base y la regresión completa usaron un hasher rápido solo en el proceso de pruebas. La omisión corresponde al caso anterior que exige `SELECT FOR UPDATE`. Las pruebas dirigidas agrupan JWT, fichas inactivas, catálogos, datos mínimos, funciones por cargo, subtipos compartiendo código, organizaciones, filtros, paginación, permisos, bandejas, períodos cerrados, feriados, tareas incompletas, reenvío, paridad web, historial, OpenAPI, Swagger y ReDoc.
+
+Con `CaptureQueriesContext`, funcionarios mantuvo **4 consultas** con 4 y 24 fichas, y la bandeja de actividades mantuvo **9 consultas** con 1 y 20 actividades. Son recuentos bajo SQLite, sin medición de latencia.
+
+Se verificó que un traslado se atribuye a la delegación vigente al consultar un trimestre cerrado. Una ficha desactivada deja de sumar al colectivo, igual que el panel, y conserva el detalle histórico que usa el informe. Congelar el resultado por delegación de origen requiere una definición municipal y una fuente histórica de adscripción y altas. La etapa conserva las reglas vigentes.

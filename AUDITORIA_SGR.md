@@ -346,3 +346,24 @@ Base GitHub verificada `1005ba9367cbc116155c044c03c524bd242d544f` en `mejoras/et
 SQLite registró 260 aprobadas y una omitida entre 261 casos en la línea base. Aprobaron las 14 pruebas nuevas. La regresión registró 274 aprobadas y una omitida entre 275 casos, sin fallos ni errores. Pasaron las comprobaciones de dependencias, Django y OpenAPI. MariaDB permanece pendiente por `OperationalError 2003 / WinError 10013`. Sigue pendiente la validación operativa de Gunicorn y Nginx de 8A.3. No hay cambios de esquema en 8A.4. El alcance histórico se atribuye a la ficha vigente, como en los informes. Se conservan el 85 % de ponderadores PYG y la penalización parametrizada por reclamos.
 
 [Contrato](docs/API_MOVIL.md#etapa-8a4--períodos-metas-indicadores-y-notificaciones) · [Pruebas](docs/PRUEBAS_API_MOVIL.md#etapa-8a4--indicadores) · [Rollback](docs/DESPLIEGUE_EC2.md#12-etapa-8a4--consultas-de-indicadores)
+
+## Etapa 8A.5 · Catálogos y aprobaciones · 8 de diciembre de 2026
+
+Base GitHub `7a214f25dd67db706fea8fa13f229ab10161f105` en `mejoras/etapa8a-api-movil`. Se publican catorce consultas con JWT y el ámbito vigente del SGR. El índice expone los catálogos disponibles sin descargar sus registros. Las bandejas reutilizan las transacciones de revisión y reenvío.
+
+| Hallazgo | Corrección o decisión |
+| --- | --- |
+| La bandeja web ofrecía acciones para actividades de la semana con período cerrado, fecha futura o feriado. | Compartir el criterio de calendario, ámbito y estado entre web y API. Diferenciar si se puede revisar o aprobar. |
+| El subtipo se resolvía por su código, que es único solo dentro del tipo. | Validar el par padre-código y usarlo para las etiquetas y la forma de entrega. |
+| Los formularios y la API necesitaban los mismos selectores operativos. | Compartir funciones registrables, servicios, unidades, atenciones y organizaciones seleccionables. |
+| El colectivo histórico podía variar tras un traslado o baja. | Los casos sintéticos confirmaron la atribución a la ficha vigente y la exclusión del colectivo tras desactivación, con detalle histórico conservado. La reconstrucción de adscripciones requiere ratificación y datos históricos. |
+
+| Archivos | Cambio |
+| --- | --- |
+| `api/catalogos.py`, `api/aprobaciones.py`, `api/urls.py`, `api/serializers.py` | Contratos, filtros, permisos y selectores móviles. |
+| `servicios/catalogos.py`, `servicios/forms.py`, `servicios/models.py`, `organizaciones/selectores.py`, `oficina/forms.py` | Selectores compartidos y vínculo de tipo y subtipo. |
+| `servicios/bandejas.py`, `servicios/views.py`, `templates/servicios/aprobaciones.html` | Selección compartida y controles que corresponden a cada estado. |
+| `api/tests_catalogos.py`, `api/tests_aprobaciones.py` | Batería sintética y medición de consultas. |
+| `AUDITORIA_SGR.md`, `docs/API_MOVIL.md`, `docs/PRUEBAS_API_MOVIL.md`, `docs/DESPLIEGUE_EC2.md` | Resultados, contratos, inventario y rollback. |
+
+La línea base SQLite tuvo 274 aprobadas y una omitida. Aprobaron las 12 pruebas nuevas. La regresión final registró 286 aprobadas y una omitida entre 287 casos, sin fallos ni errores. Django y OpenAPI aprobaron sus comprobaciones. MariaDB sigue pendiente por `OperationalError 2003 / WinError 10013`. No hay migraciones nuevas. Se preservan los pendientes operativos de 8A.3 y la ratificación de Verificador y Usuario de Consulta.

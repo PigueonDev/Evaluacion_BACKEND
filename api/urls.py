@@ -1,7 +1,7 @@
 from django.urls import path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerSplitView
 
-from . import compromisos, evidencias, indicadores, views
+from . import aprobaciones, catalogos, compromisos, evidencias, indicadores, views
 
 app_name = "api"
 
@@ -54,6 +54,14 @@ urlpatterns = [
     path("indicadores/delegaciones/", indicadores.indicadores_delegaciones, name="indicadores_delegaciones"),
     path("indicadores/delegaciones/<int:pk>/", indicadores.indicador_delegacion, name="indicador_delegacion"),
     path("notificaciones/", indicadores.notificaciones, name="notificaciones"),
+    path("catalogos/", catalogos.indice, name="catalogos"),
+    *[
+        path(f"catalogos/{clave}/", vista, name=f"catalogo_{clave.replace('-', '_')}")
+        for clave, vista in catalogos.CATALOGOS.items()
+    ],
+    path("aprobaciones/", aprobaciones.indice, name="aprobaciones"),
+    path("aprobaciones/actividades/", aprobaciones.actividades, name="aprobaciones_actividades"),
+    path("aprobaciones/evidencias/", aprobaciones.evidencias, name="aprobaciones_evidencias"),
     # Documentación OpenAPI
     path("esquema/", SpectacularAPIView.as_view(), name="esquema"),
     path("swagger/", SpectacularSwaggerSplitView.as_view(url_name="api:esquema"), name="swagger"),

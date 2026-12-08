@@ -496,3 +496,9 @@ Los fallos controlados de escritura o de base limpian el archivo recién creado 
 El cambio usa el esquema instalado en 8A.3 y carece de nuevas migraciones. Antes de autorizar una ventana, ensayar la batería de indicadores en MariaDB descartable, ejecutar `check`, `migrate --check` y la validación de OpenAPI. En ensayo, comparar una ficha y su delegación contra el panel y un informe del mismo período. Verificar con JWT el aislamiento entre delegaciones y el encabezado `Cache-Control: private, no-store`. Confirmar que el proxy respete ese encabezado y las restricciones de la ruta.
 
 Para rollback, usar el procedimiento de código de la sección 7 con el SHA exacto previo a 8A.4 y comprobar el panel, informes y operaciones de 8A.3. Esta etapa no requiere reversión de esquema. Mantener publicada para los clientes móviles la disponibilidad de las rutas correspondiente a la revisión instalada.
+
+## 13. Etapa 8A.5 · Catálogos y aprobaciones
+
+La etapa usa las tablas existentes. Descargar únicamente la revisión aprobada y ejecutar las comprobaciones de la sección anterior. Ensayar en MariaDB descartable el vínculo entre catálogos y formularios, las bandejas por rol y los controles de calendario con datos sintéticos. En una copia operativa, verificar que el proxy entregue los encabezados de no almacenamiento y que los POST existentes sigan aplicando sus transacciones y controles.
+
+Para rollback, restaurar el SHA previo de 8A.4 mediante el procedimiento de la sección 7. La etapa carece de migraciones y el rollback de código conserva las revisiones, auditorías y registros existentes. Durante el rollback, usar para los clientes el inventario de rutas de la revisión que quedó instalada.

@@ -139,3 +139,104 @@ curl --fail-with-body "$SGR_URL/api/indicadores/personales/?periodo=12" \
 curl --fail-with-body "$SGR_URL/api/notificaciones/?tipo=actividad_antecedentes&tamano=10" \
   -H "Authorization: Bearer $SGR_ACCESS"
 ```
+
+## Etapa 8A.5 · Catálogos y bandejas de aprobación
+
+Todas las rutas nuevas son `GET` y requieren JWT y ámbito operativo. Las respuestas llevan `Cache-Control: private, no-store`. Las listas usan `pagina` y `tamano` (20 por defecto, máximo 100). El índice `/api/catalogos/` devuelve solo claves y URL autorizadas.
+
+| Ruta bajo `/api/catalogos/` | Filtros adicionales a `q` y `activo` |
+| --- | --- |
+| `delegaciones/` | `territorio` |
+| `cargos/` | Busca también por sigla |
+| `funcionarios/` | `delegacion`, `cargo` |
+| `servicios/` | Busca también por slug |
+| `items/` | `cargo`, `funcionario` |
+| `territorios/` | Busca también por código |
+| `unidades-municipales/` | Busca también por sigla |
+| `organizaciones/` | `territorio`, `delegacion` |
+| `tipos-atencion/` | Busca también por código |
+| `subtipos-atencion/` | `tipo`, identificador del tipo padre activo |
+
+`activo` vale `true` por defecto. Incluye solo las organizaciones seleccionables en cartas. Consultar organizaciones inactivas requiere el permiso de consulta de organizaciones. Consultar fichas inactivas requiere el permiso de consulta de funcionarios. Las organizaciones se acotan por territorio, como en el portal. Si dos delegaciones comparten territorio, comparten el catálogo de organizaciones de ese territorio. Los ítems del formulario se acotan al cargo titular y excluyen la tasa del Tubo. La ficha operativa consulta sus ítems de registro. Coordinación puede elegir un funcionario. Si el cargo carece de funciones asignadas se conserva el conjunto de ítems registrables del formulario. Servicios e ítems son campos independientes en el modelo. Los períodos ya se consultan en `/api/periodos/?estado=abierto`. Si el catálogo activo de atención queda vacío, la web conserva su selección heredada por código. La API devuelve un catálogo vacío para evitar asignar identificadores ficticios.
+
+Un filtro mal formado o que no aplica al catálogo devuelve `400`. Un identificador explícito de delegación, territorio, tipo o titular de ítems fuera del ámbito devuelve `404`. La búsqueda utiliza nombre y los códigos públicos indicados en la tabla. La ficha de funcionario devuelve únicamente `id`, `nombre`, `cargo`, `delegacion` y `activo`.
+
+```json
+{
+  "total": 1,
+  "siguiente": null,
+  "anterior": null,
+  "resultados": [
+    {"id": 21, "cargo": 7, "delegacion": 3, "activo": true, "nombre": "Ficha sintética"}
+  ]
+}
+```
+
+`/api/aprobaciones/` ofrece contadores y enlaces para `actividades/` y `evidencias/`. Un grupo sin permiso para una bandeja recibe `null` en esa sección. Sin permiso para ambas recibe `403`. Las bandejas aceptan `estado`, `periodo` y `situacion`. Sin filtros muestran pendientes y antecedentes. Las actividades bloqueadas por período o calendario permanecen visibles con `situacion: "bloqueada"`. Las ya revisadas se pueden consultar con el filtro `situacion=revisada`.
+
+| Campo | Uso en el cliente |
+| --- | --- |
+| `puede_aprobar` | Habilita la decisión de aprobación. Si faltan tareas en una actividad revisable, aún se puede rechazar o pedir antecedentes. |
+| `decisiones` | Acciones admitidas para el estado consultado. Una lista vacía deshabilita el formulario. |
+| `url_revision` | Ruta de la transacción existente. Es `null` si el registro está bloqueado o revisado. |
+| `url_detalle` | Enlace a la lectura existente cuando el perfil tiene permiso de consulta del recurso. |
+
+El calendario y período condicionan la revisión de actividades. Las evidencias mantienen su propia regla de estado, autor y titular, sin heredar el cierre semanal de la actividad. Las tareas incompletas bloquean la aprobación de la actividad. La transacción actual no exige una fotografía como condición general de aprobación. La bandeja carece de facultad para cambiar estado. Usa los `POST` de revisión y reenvío existentes y procesa su resultado como autoridad final. Para consultar decisiones anteriores están las bandejas con filtro y los detalles existentes. La auditoría permanece en el backend.
+
+Coordinación conserva su ámbito municipal. Delegado y PYG con permisos de Supervisión revisan dentro de su delegación, excluyendo su propio trabajo. Administrativo conserva el acceso a catálogos de selección. TI técnico carece de atribuciones operativas por su condición de administrador. Verificador y Usuario de Consulta siguen pendientes de ratificación municipal como roles separados. [Auditoría de perfiles](AUDITORIA_PERFILES_SGR.md)
+
+## Inventario de rutas para Swift y Kotlin
+
+Rutas de negocio del esquema OpenAPI. El contrato HTTP detallado y las respuestas de error están en `/api/esquema/`. Swagger está en `/api/swagger/` y ReDoc en `/api/redoc/`.
+
+| Ruta | Métodos |
+| --- | --- |
+| `/api/actividades/` | `GET`, `POST` |
+| `/api/actividades/{id}/` | `GET`, `PUT`, `DELETE` |
+| `/api/actividades/{id}/evidencias/` | `GET`, `POST` |
+| `/api/actividades/{id}/revision/` | `POST` |
+| `/api/actividades/{id}/tareas/{tarea_pk}/` | `PUT` |
+| `/api/actividades/exportar/{formato}/` | `GET` |
+| `/api/aprobaciones/` | `GET` |
+| `/api/aprobaciones/actividades/` | `GET` |
+| `/api/aprobaciones/evidencias/` | `GET` |
+| `/api/cartas/` | `GET`, `POST` |
+| `/api/cartas/{id}/` | `GET`, `PUT`, `DELETE` |
+| `/api/cartas/exportar/{formato}/` | `GET` |
+| `/api/catalogos/` | `GET` |
+| `/api/catalogos/cargos/` | `GET` |
+| `/api/catalogos/delegaciones/` | `GET` |
+| `/api/catalogos/funcionarios/` | `GET` |
+| `/api/catalogos/items/` | `GET` |
+| `/api/catalogos/organizaciones/` | `GET` |
+| `/api/catalogos/servicios/` | `GET` |
+| `/api/catalogos/subtipos-atencion/` | `GET` |
+| `/api/catalogos/territorios/` | `GET` |
+| `/api/catalogos/tipos-atencion/` | `GET` |
+| `/api/catalogos/unidades-municipales/` | `GET` |
+| `/api/compromisos/` | `GET`, `POST` |
+| `/api/compromisos/{id}/` | `GET`, `PATCH` |
+| `/api/compromisos/{id}/actividades/` | `GET` |
+| `/api/compromisos/{id}/historial/` | `GET` |
+| `/api/compromisos/{id}/reasignar/` | `POST` |
+| `/api/evidencias/{id}/` | `GET` |
+| `/api/evidencias/{id}/archivo/` | `GET` |
+| `/api/evidencias/{id}/reenviar/` | `POST` |
+| `/api/evidencias/{id}/revision/` | `POST` |
+| `/api/indicadores/` | `GET` |
+| `/api/indicadores/delegaciones/` | `GET` |
+| `/api/indicadores/delegaciones/{id}/` | `GET` |
+| `/api/indicadores/funcionarios/{id}/` | `GET` |
+| `/api/indicadores/personales/` | `GET` |
+| `/api/metas/` | `GET` |
+| `/api/metas/{id}/` | `GET` |
+| `/api/notificaciones/` | `GET` |
+| `/api/periodos/` | `GET` |
+| `/api/periodos/{id}/` | `GET` |
+| `/api/token/` | `POST` |
+| `/api/token/renovar/` | `POST` |
+| `/api/token/revocar/` | `POST` |
+| `/api/token/verificar/` | `POST` |
+| `/api/usuarios/` | `GET`, `POST` |
+| `/api/usuarios/{id}/` | `GET`, `PUT`, `DELETE` |
+| `/api/yo/` | `GET` |

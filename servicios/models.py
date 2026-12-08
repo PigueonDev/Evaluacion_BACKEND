@@ -646,9 +646,10 @@ class SubtipoAtencion(models.Model):
 
 
 def _subtipo_corresponde(tipo_codigo, sub_codigo):
-	subtipo = SubtipoAtencion.objects.filter(codigo=sub_codigo).select_related("tipo").first()
-	if subtipo is not None:
-		return subtipo.tipo.codigo == tipo_codigo and subtipo.activo and subtipo.tipo.activo
+	from .catalogos import subtipos_activos, tipos_activos
+
+	if tipos_activos().exists():
+		return subtipos_activos().filter(tipo__codigo=tipo_codigo, codigo=sub_codigo).exists()
 	return sub_codigo in SUBATENCIONES_POR_TIPO.get(tipo_codigo, ())
 
 
@@ -714,14 +715,14 @@ class Caso(models.Model):
 		return dict(TIPOS_ATENCION_SOCIAL).get(self.tipo_atencion, self.tipo_atencion)
 
 	def get_sub_atencion_display(self):
-		subtipo = SubtipoAtencion.objects.filter(codigo=self.sub_atencion).first()
+		subtipo = SubtipoAtencion.objects.filter(tipo__codigo=self.tipo_atencion, codigo=self.sub_atencion).first()
 		if subtipo is not None:
 			return subtipo.nombre
 		return dict(SUBATENCIONES_SOCIALES).get(self.sub_atencion, self.sub_atencion)
 
 	@property
 	def forma(self):
-		subtipo = SubtipoAtencion.objects.filter(codigo=self.sub_atencion).first()
+		subtipo = SubtipoAtencion.objects.filter(tipo__codigo=self.tipo_atencion, codigo=self.sub_atencion).first()
 		if subtipo is not None and subtipo.forma:
 			return subtipo.forma
 		return FORMA_POR_SUBATENCION.get(self.sub_atencion, "")
