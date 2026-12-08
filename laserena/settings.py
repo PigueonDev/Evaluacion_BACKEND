@@ -250,6 +250,7 @@ SPECTACULAR_SETTINGS = {
         "TipoTareaEnum": "servicios.models.TareaPreparatoria.TIPOS",
         "EstadoCartaEnum": "oficina.models.Carta.ESTADOS",
         "EstadoActividadEnum": "servicios.models.Actividad.ESTADOS",
+        "EstadoCompromisoEnum": "servicios.models.Compromiso.ESTADOS",
     },
     "TAGS": [
         {"name": "Autenticación JWT", "description": "Obtención, renovación, verificación y revocación de tokens."},

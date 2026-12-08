@@ -276,3 +276,26 @@ Base `ad80420`. Se incorporaron documentación, controles de laboratorio y proce
 - El reparto de tareas de Verificador y Usuario de Consulta queda pendiente de cotejo con la guía municipal original. El 85 % de PYG conserva sus ponderadores transcritos. Quedan pendientes las pruebas de aceptación sobre la instalación receptora y el cierre municipal.
 
 [Matriz, hallazgos y decisiones](docs/AUDITORIA_PERFILES_SGR.md) · [Evidencias](evidencias/perfiles/README.md) · [Instalación y rollback en EC2](docs/DESPLIEGUE_EC2.md#9-actualización-de-roles-y-responsabilidades)
+
+## Etapa 8A.2 · API móvil de compromisos e historial · 8 de diciembre de 2026
+
+Base verificada `982da4dc24967b0ee65574d9e5a5047e16b9db32` en `mejoras/etapa8a-api-movil`. La etapa agrega publicación, listado, detalle, edición parcial, historial, actividades y reasignación. Las rutas usan los permisos del SGR, JWT y paginación. El portal y la API comparten el formulario de compromisos y las transacciones de alta y edición. La reasignación conserva la transacción del Delegado y comprueba la versión dentro del bloqueo. Las escrituras registran historial y auditoría.
+
+| Hallazgo | Corrección |
+| --- | --- |
+| La publicación y edición residían en la vista web y el bloqueo de edición se obtenía mediante una segunda consulta sin filtro territorial. | Extraer transacciones comunes y aplicar el filtro territorial en la consulta bloqueante. |
+| Editar un compromiso con actividades vinculadas podía trasladarlo a una delegación incompatible y propagar el solicitante a vínculos históricos de otro ámbito. | Validar el destino de todas las actividades y acotar la propagación al ámbito del compromiso. |
+| Las primeras respuestas OpenAPI mostraban un arreglo para los listados paginados. El enum de estado y el ID de operación del listado también generaban avisos. | Documentar el objeto paginado, nombrar el enum del Tubo y asignar un ID único al listado. |
+
+| Archivos | Cambios |
+| --- | --- |
+| `api/compromisos.py`, `api/urls.py` | Endpoints, validación de entrada, permisos, respuestas por perfil, control de versión y OpenAPI. |
+| `servicios/transacciones.py`, `servicios/views.py` | Operaciones compartidas, alcance, bloqueo, historial y auditoría. |
+| `servicios/models.py` | Ámbito de propagación a actividades y casos. |
+| `laserena/settings.py` | Nombre estable del enum en OpenAPI. |
+| `api/tests_compromisos.py` | Pruebas de integración y concurrencia con datos sintéticos. |
+| `AUDITORIA_SGR.md`, `docs/DESPLIEGUE_EC2.md`, `docs/API_MOVIL.md`, `docs/PRUEBAS_API_MOVIL.md` | Contrato, registro real, preparación y rollback. |
+
+**Ejecuciones:** línea base SQLite de 233 casos, con 232 aprobados y uno omitido. Las 11 pruebas nuevas aprobaron. La regresión SQLite ejecutó 244 casos, con 243 aprobados y uno omitido. OpenAPI validado sin errores ni advertencias, `check` sin incidencias y sin cambios de migración. MariaDB quedó bloqueado antes de la creación de la base temporal por `OperationalError 2003 / WinError 10013`. La etapa se verificó con datos sintéticos. Quedan pendientes MariaDB y la aceptación en EC2.
+
+[Contrato API](docs/API_MOVIL.md) · [Registro y comandos](docs/PRUEBAS_API_MOVIL.md) · [Rollback en EC2](docs/DESPLIEGUE_EC2.md#10-etapa-8a2--api-móvil-de-compromisos)

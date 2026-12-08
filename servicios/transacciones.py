@@ -5,7 +5,10 @@ from django.db import transaction
 from django.utils import timezone
 
 from institucional.models import Delegacion, Funcionario
-from laserena.permisos import perfil_delegado, perfil_funcionario
+from laserena.permisos import (
+	acotar_ambito, es_administrador, es_administrativo, perfil_delegado, perfil_funcionario,
+	permiso_operativo, tiene_ambito_operativo,
+)
 
 from .models import MOTIVO_RECHAZO_MAX, Actividad, Auditoria, Compromiso, Evidencia, HistorialCompromiso, Periodo, TareaPreparatoria, Validacion
 from .reglas import validar_cupo_diario, validar_fecha_ingreso, validar_semana_editable
@@ -265,8 +268,98 @@ def tareas_desde_formset(formset):
 		tareas.append(TareaPreparatoria(tipo="otra", descripcion=form.cleaned_data.get("descripcion", "")))
 	return tareas
 
+
+def compromisos_ambito(usuario, solo_activos=True, *, bloquear=False):
+	queryset = Compromiso.objects.all()
+	if solo_activos:
+		queryset = queryset.filter(activo=True)
+	queryset = acotar_ambito(queryset, usuario, "delegacion")
+	if bloquear:
+		return queryset.select_for_update()
+	return queryset.select_related("responsable", "delegacion", "territorio_catalogo")
+
+
+def puede_publicar_tubo(usuario):
+	return tiene_ambito_operativo(usuario) and (
+		es_administrador(usuario) or (
+			es_administrativo(usuario) and permiso_operativo(usuario, "servicios.add_compromiso")
+		)
+	)
+
+
+def es_propio(usuario, funcionario_id):
+	perfil = perfil_funcionario(usuario)
+	return es_administrador(usuario) or (perfil is not None and funcionario_id == perfil.pk)
+
+
+def puede_editar_tubo(usuario, compromiso):
+	return permiso_operativo(usuario, "servicios.change_compromiso") and es_propio(usuario, compromiso.responsable_id)
+
+
+def puede_modificar_tubo(usuario, compromiso):
+	return compromiso.estado != "realizado" and puede_editar_tubo(usuario, compromiso)
+
+
 @transaction.atomic
-def reasignar_compromiso(compromiso_id, responsable_id, usuario, motivo):
+def publicar_compromiso(formulario, usuario):
+	Delegacion.objects.select_for_update().get(pk=formulario.cleaned_data["delegacion"].pk)
+	compromiso = formulario.save(commit=False)
+	compromiso.estado = "ingresado"
+	compromiso.activo = True
+	compromiso.full_clean()
+	compromiso.validar_solicitud_abierta_unica()
+	compromiso.save()
+	HistorialCompromiso.objects.create(
+		compromiso=compromiso, estado_anterior="", estado_nuevo=compromiso.estado,
+		autor=usuario, observacion="Compromiso publicado en el ámbito autorizado.",
+	)
+	Auditoria.objects.create(
+		usuario=usuario, accion="publicar_compromiso", entidad="Compromiso", identificador=str(compromiso.pk),
+		valor_nuevo={"estado": compromiso.estado, "delegacion": compromiso.delegacion_id, "responsable": compromiso.responsable_id},
+	)
+	return compromiso
+
+
+@transaction.atomic
+def actualizar_compromiso(formulario, usuario, anterior):
+	"""Guarda una edición validada mientras el llamador mantiene bloqueado el compromiso."""
+	estado_anterior, responsable_anterior, delegacion_anterior = anterior
+	delegacion = formulario.cleaned_data["delegacion"]
+	Delegacion.objects.select_for_update().get(pk=delegacion.pk)
+	compromiso = formulario.save(commit=False)
+	if delegacion_anterior != delegacion.pk and compromiso.actividades.exclude(funcionario__delegacion=delegacion).exists():
+		raise ValidationError({"delegacion": "El traslado dejaría actividades vinculadas fuera de su delegación."})
+
+	campos = formulario.changed_data
+	nuevo_estado = formulario.cleaned_data["estado"]
+	compromiso.estado = estado_anterior
+	compromiso.full_clean()
+	compromiso.validar_solicitud_abierta_unica()
+	compromiso.save()
+	if (responsable_anterior, delegacion_anterior) != (compromiso.responsable_id, compromiso.delegacion_id):
+		Auditoria.objects.create(
+			usuario=usuario, accion="editar_ambito_compromiso", entidad="Compromiso", identificador=str(compromiso.pk),
+			valor_anterior={"responsable": responsable_anterior, "delegacion": delegacion_anterior},
+			valor_nuevo={"responsable": compromiso.responsable_id, "delegacion": compromiso.delegacion_id},
+		)
+	if nuevo_estado != estado_anterior:
+		compromiso.aplicar_estado(nuevo_estado, usuario, formulario.cleaned_data.get("observacion_cambio", ""))
+	elif campos:
+		HistorialCompromiso.objects.create(
+			compromiso=compromiso, estado_anterior=estado_anterior, estado_nuevo=estado_anterior,
+			autor=usuario, observacion="Datos del compromiso actualizados.",
+		)
+	if campos:
+		Auditoria.objects.create(
+			usuario=usuario, accion="editar_compromiso", entidad="Compromiso", identificador=str(compromiso.pk),
+			valor_anterior={"estado": estado_anterior},
+			valor_nuevo={"estado": compromiso.estado, "campos": campos},
+		)
+	return compromiso
+
+
+@transaction.atomic
+def reasignar_compromiso(compromiso_id, responsable_id, usuario, motivo, *, verificar=None):
 	"""Un delegado transfiere un compromiso abierto dentro de su delegación."""
 	perfil = perfil_delegado(usuario)
 	if not perfil:
@@ -282,8 +375,12 @@ def reasignar_compromiso(compromiso_id, responsable_id, usuario, motivo):
 	compromiso = Compromiso.objects.select_for_update().filter(
 		pk=compromiso_id, delegacion_id=perfil.delegacion_id,
 	).first()
-	if compromiso is None or not compromiso.abierto:
-		raise ValidationError("El compromiso debe estar abierto y pertenecer a esta delegación.")
+	if compromiso is None:
+		raise ValidationError("El compromiso debe pertenecer a esta delegación.")
+	if verificar is not None:
+		verificar(compromiso)
+	if not compromiso.abierto:
+		raise ValidationError("El compromiso debe estar abierto.")
 	anterior = compromiso.responsable
 	if anterior.pk == responsable.pk:
 		raise ValidationError("Selecciona un responsable diferente.")

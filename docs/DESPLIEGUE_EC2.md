@@ -450,3 +450,29 @@ git rev-parse HEAD
 ```
 
 Si se preparó otro entorno virtual, restaurar el anterior antes del `check` según la sección 7. Si TI requiere un rollback de esquema, ensayar `.venv/bin/python manage.py migrate servicios 0014` bajo el código candidato y con la aplicación detenida. Comparar antes `migrate servicios 0014 --plan`. El reverso elimina la tabla adicional de versiones y la columna nueva de titulares de casos, así que se requiere el respaldo verificado de la candidata. Si el origen tiene otras migraciones pendientes, recuperar según la sección 7 y reconciliar escrituras sobre una base aparte.
+
+## 10. Etapa 8A.2 · API móvil de compromisos
+
+La candidata incorpora siete operaciones del Tubo sobre los modelos y tablas actuales. El cambio carece de migraciones y usa las versiones de dependencias de la rama base. Antes de aprobar una ventana de instalación, ensayar la [batería en MariaDB de laboratorio](PRUEBAS_API_MOVIL.md) con datos sintéticos, fijar la revisión autorizada y preparar y verificar el respaldo según la sección 2.
+
+Después de activar la candidata mediante el procedimiento de esta guía, comprobar `/api/esquema/`, Swagger y el paso de `Authorization` e `If-Match` por el proxy. Con cuentas y datos sintéticos en una copia de ensayo, verificar el aislamiento por delegación, el historial, la reasignación y la respuesta `409` con un `ETag` anterior. El [contrato de la API](API_MOVIL.md) documenta las rutas y perfiles.
+
+### Rollback de 8A.2
+
+Pausar las escrituras de clientes móviles y conservar un respaldo verificable de la candidata para conciliación. Con la aplicación detenida, restaurar el commit exacto instalado antes de 8A.2 y aplicar las comprobaciones de la sección 7. La reversión de esta etapa requiere cambiar el código. Los datos, compromisos, eventos y auditorías registrados durante la ventana se conservan en las tablas existentes. Si hay que corregir escrituras, reconciliarlas en una copia antes de decidir una restauración de datos.
+
+```bash
+cd /var/www/negocio
+test -n "$SGR_ANTERIOR" &&
+sudo systemctl stop laserena &&
+git switch --detach "$SGR_ANTERIOR" &&
+test "$(git rev-parse HEAD)" = "$SGR_ANTERIOR" &&
+.venv/bin/python manage.py check &&
+.venv/bin/python manage.py collectstatic --noinput &&
+sudo nginx -t &&
+sudo systemctl start laserena &&
+sudo systemctl reload nginx &&
+sudo systemctl is-active laserena nginx
+```
+
+Comprobar el portal del Tubo, el historial y el acceso HTTPS al terminar el rollback. En Git, la reversión de la candidata puede prepararse con `git revert <SHA_8A2>` sobre la rama de desarrollo para revisión.

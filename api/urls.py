@@ -1,7 +1,7 @@
 from django.urls import path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerSplitView
 
-from . import views
+from . import compromisos, views
 
 app_name = "api"
 
@@ -33,6 +33,12 @@ urlpatterns = [
     path("actividades/<int:pk>/", views.actividad_detalle, name="actividad_detalle"),
     path("actividades/<int:pk>/revision/", views.actividad_revision, name="actividad_revision"),
     path("actividades/<int:pk>/tareas/<int:tarea_pk>/", views.tarea_marcar, name="tarea_marcar"),
+    # API móvil del Tubo
+    path("compromisos/", compromisos.compromisos_lista, name="compromisos_lista"),
+    path("compromisos/<int:pk>/", compromisos.compromiso_detalle, name="compromiso_detalle"),
+    path("compromisos/<int:pk>/historial/", compromisos.compromiso_historial, name="compromiso_historial"),
+    path("compromisos/<int:pk>/actividades/", compromisos.compromiso_actividades, name="compromiso_actividades"),
+    path("compromisos/<int:pk>/reasignar/", compromisos.compromiso_reasignar, name="compromiso_reasignar"),
     # Documentación OpenAPI
     path("esquema/", SpectacularAPIView.as_view(), name="esquema"),
     path("swagger/", SpectacularSwaggerSplitView.as_view(url_name="api:esquema"), name="swagger"),

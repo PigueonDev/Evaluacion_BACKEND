@@ -1057,10 +1057,12 @@ class Compromiso(models.Model):
 			super().save(update_fields=["codigo"])
 		if not self.pk or not self.solicitante:
 			return
-		Actividad.objects.filter(compromiso_id=self.pk).exclude(
+		Actividad.objects.filter(compromiso_id=self.pk, funcionario__delegacion_id=self.delegacion_id).exclude(
 			estado__in=("validada", "anulada"),
 		).exclude(solicitante=self.solicitante).update(solicitante=self.solicitante)
-		Caso.objects.filter(gestiones__actividad__compromiso_id=self.pk).exclude(solicitante=self.solicitante).update(solicitante=self.solicitante)
+		Caso.objects.filter(delegacion_id=self.delegacion_id, gestiones__actividad__compromiso_id=self.pk).exclude(
+			solicitante=self.solicitante,
+		).update(solicitante=self.solicitante)
 		from .personas import recordar_persona
 
 		recordar_persona(self.delegacion, self.solicitante, self.rut, self.telefono)
