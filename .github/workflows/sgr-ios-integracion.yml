@@ -96,18 +96,37 @@ jobs:
           else:
               raise SystemExit("El servicio de Keychain del simulador no estuvo listo para importar la CA")
           PY
-      - name: Ejecutar el recorrido iOS contra el laboratorio
+      - name: Compilar el cliente de ensayo para el simulador
         working-directory: mobile/ios
-        timeout-minutes: 17
+        timeout-minutes: 8
         run: |
           set -euo pipefail
-          printf '%s\n' 'SGR_BASE_URL = https:/$()/127.0.0.1:18443' > Config/Ensayo.local.xcconfig
+          cat > Config/Ensayo.local.xcconfig <<'XCCONFIG'
+          SLASH = /
+          SGR_BASE_URL = https:$(SLASH)$(SLASH)127.0.0.1:18443
+          CODE_SIGN_ENTITLEMENTS = Config/Ensayo-simulador.plist
+          XCCONFIG
+          python - <<'PY'
+          import plistlib
+          identity = 'SGRQA00001.cl.sgr.integracion.ios.ensayo'
+          with open('Config/Ensayo-simulador.plist', 'wb') as f:
+              plistlib.dump({'application-identifier': identity, 'keychain-access-groups': [identity]}, f)
+          PY
           xcodegen generate
-          xcodebuild -showBuildSettings -project SGR.xcodeproj -scheme SGR-Ensayo \
-            -destination "platform=iOS Simulator,id=$SGR_SIMULATOR" | grep -E 'SGR_BASE_URL = https://127\.0\.0\.1:18443$'
-          xcodebuild test -project SGR.xcodeproj -scheme SGR-Ensayo -destination "platform=iOS Simulator,id=$SGR_SIMULATOR" \
+          xcodebuild build-for-testing -project SGR.xcodeproj -scheme SGR-Ensayo -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/SGRIntegracionBuild" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
+          app="$RUNNER_TEMP/SGRIntegracionBuild/Build/Products/Ensayo-iphonesimulator/SGR.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :SGRBaseURL' "$app/Info.plist")" = https://127.0.0.1:18443
+          codesign -d --entitlements :- "$app" | grep -F 'SGRQA00001.cl.sgr.integracion.ios.ensayo'
+      - name: Ejecutar el recorrido iOS contra el laboratorio
+        working-directory: mobile/ios
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          xcodebuild test-without-building -project SGR.xcodeproj -scheme SGR-Ensayo -destination "platform=iOS Simulator,id=$SGR_SIMULATOR" \
+            -derivedDataPath "$RUNNER_TEMP/SGRIntegracionBuild" \
             -only-testing:SGRUITests/LiveIntegrationTests -parallel-testing-enabled NO \
-            -resultBundlePath "$RUNNER_TEMP/SGRIntegracion.xcresult" CODE_SIGNING_ALLOWED=NO
+            -resultBundlePath "$RUNNER_TEMP/SGRIntegracion.xcresult" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
           xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/SGRIntegracion.xcresult" \
             | python -c 'import json,sys; s=json.load(sys.stdin); assert s["passedTests"]==1 and s["failedTests"]==0 and s["skippedTests"]==0; print("Integración real: 1 aprobada")' \
             | tee -a "$GITHUB_STEP_SUMMARY"
