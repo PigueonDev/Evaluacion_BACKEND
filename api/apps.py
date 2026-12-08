@@ -8,3 +8,4 @@ class ApiConfig(AppConfig):
 
     def ready(self):
         from . import esquema  # noqa: F401  registra el esquema BearerAuth en drf-spectacular
+        from . import comprobaciones  # noqa: F401  registra comprobaciones de despliegue
