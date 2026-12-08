@@ -143,4 +143,6 @@ Entorno Windows, Python 3.14, SQLite temporal, hasher rápido solo en el proceso
 | Indicador colectivo | 12 | 25.1 | 570 |
 | Notificaciones | 16 | 25.4 | 252 |
 
-Los tamaños de fotos reales, la latencia bajo carga y MariaDB requieren ensayos independientes. Para reproducir la suite dirigida: `python manage.py test api.tests_candidata --noinput` en SQLite u otro motor de ensayo. El esquema se regenera con `python manage.py spectacular --validate --fail-on-warn --file docs/openapi/sgr-api.yaml`.
+Los tamaños de fotos reales y la latencia bajo carga requieren ensayos independientes. Para reproducir la suite dirigida: `python manage.py test api.tests_candidata --noinput` en SQLite u otro motor de ensayo. El esquema se regenera con `python manage.py spectacular --validate --fail-on-warn --file docs/openapi/sgr-api.yaml`.
+
+GitHub Actions verificó `c5ab60f6dbfd0962d951ae2eb3a4870e9a83403e` en Ubuntu con MariaDB 11.4.14 descartable. MariaDB ejecutó las 290 pruebas con cero omisiones, fallos o errores, incluidas las pruebas de bloqueo de fila. Se comprobaron la migración inicial, la reversión a 0016 y la reaplicación de 0017. SQLite ejecutó 290 pruebas con 289 aprobadas y una omitida. La primera regresión MariaDB había marcado un fallo de descarga y 12 errores de transacción posteriores. La prueba de descarga pasó al consumir el flujo mediante el cliente Django, preservando la conexión de ensayo. [Resultado de CI](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48022729513)
