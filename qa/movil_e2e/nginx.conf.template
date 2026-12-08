@@ -2,7 +2,8 @@ pid @WORK@/nginx.pid;
 error_log @WORK@/nginx.log warn;
 events {}
 http {
-    access_log off;
+    log_format sgr_lab '$request_method $uri $status';
+    access_log @WORK@/nginx-access.log sgr_lab;
     server {
         listen 127.0.0.1:18443 ssl;
         server_name localhost;

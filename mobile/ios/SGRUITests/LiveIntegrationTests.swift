@@ -3,11 +3,13 @@ import XCTest
 
 /// Runs only in the separate localhost HTTPS laboratory. Credentials belong to its disposable fixture.
 final class LiveIntegrationTests: XCTestCase {
-    private let server = URL(string: "https://localhost:18443")!
+    private let server = URL(string: "https://127.0.0.1:18443")!
     private let password = "ios-qa-sintetica-local"
 
     @MainActor
     func testNativeRegistrationPhotoAndWebApproval() async throws {
+        continueAfterFailure = false
+        _ = try await request("/acceso/")
         let app = XCUIApplication()
         app.launchArguments = ["--ios-qa-foto"]
         app.launch()
@@ -192,8 +194,7 @@ final class LiveIntegrationTests: XCTestCase {
 
     private func url(_ path: String) throws -> URL {
         let target = try XCTUnwrap(URL(string: path, relativeTo: server)?.absoluteURL)
-        XCTAssertEqual(target.host, "localhost")
-        guard target.host == "localhost" && target.scheme == "https" && target.port == 18443 else {
+        guard target.host == server.host && target.scheme == server.scheme && target.port == server.port else {
             throw URLError(.unsupportedURL)
         }
         return target

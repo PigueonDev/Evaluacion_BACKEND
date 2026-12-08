@@ -71,7 +71,7 @@ jobs:
              >"$work/gunicorn.log" 2>&1 &
           nginx -t -c "$work/nginx.conf"
           nginx -c "$work/nginx.conf"
-          curl --retry 8 --retry-all-errors --cacert "$work/root.crt" -fsS -o /dev/null https://localhost:18443/acceso/
+          curl --retry 8 --retry-all-errors --cacert "$work/root.crt" -fsS -o /dev/null https://127.0.0.1:18443/acceso/
       - name: Arrancar iPhone e importar la CA de ensayo
         timeout-minutes: 6
         run: |
@@ -101,14 +101,22 @@ jobs:
         timeout-minutes: 17
         run: |
           set -euo pipefail
-          printf '%s\n' 'SLASH = /' 'SGR_BASE_URL = https:$(SLASH)$(SLASH)localhost:18443' > Config/Ensayo.local.xcconfig
+          printf '%s\n' 'SGR_BASE_URL = https:/$()/127.0.0.1:18443' > Config/Ensayo.local.xcconfig
           xcodegen generate
+          xcodebuild -showBuildSettings -project SGR.xcodeproj -scheme SGR-Ensayo \
+            -destination "platform=iOS Simulator,id=$SGR_SIMULATOR" | grep -E 'SGR_BASE_URL = https://127\.0\.0\.1:18443$'
           xcodebuild test -project SGR.xcodeproj -scheme SGR-Ensayo -destination "platform=iOS Simulator,id=$SGR_SIMULATOR" \
             -only-testing:SGRUITests/LiveIntegrationTests -parallel-testing-enabled NO \
             -resultBundlePath "$RUNNER_TEMP/SGRIntegracion.xcresult" CODE_SIGNING_ALLOWED=NO
           xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/SGRIntegracion.xcresult" \
             | python -c 'import json,sys; s=json.load(sys.stdin); assert s["passedTests"]==1 and s["failedTests"]==0 and s["skippedTests"]==0; print("Integración real: 1 aprobada")' \
             | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Mostrar diagnóstico HTTP sintético
+        if: failure()
+        run: |
+          work="$RUNNER_TEMP/sgr-ios-lab"
+          if [ -f "$work/nginx-access.log" ]; then tail -n 50 "$work/nginx-access.log"; fi
+          if [ -f "$work/nginx.log" ]; then tail -n 20 "$work/nginx.log"; fi
       - name: Exportar capturas sintéticas
         if: always()
         run: |
