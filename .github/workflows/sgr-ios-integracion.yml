@@ -72,28 +72,57 @@ jobs:
           nginx -t -c "$work/nginx.conf"
           nginx -c "$work/nginx.conf"
           curl --retry 8 --retry-all-errors --cacert "$work/root.crt" -fsS -o /dev/null https://localhost:18443/acceso/
-      - name: Confiar en la CA temporal del laboratorio y ejecutar XCUITest
-        working-directory: mobile/ios
+      - name: Arrancar iPhone e importar la CA de ensayo
+        timeout-minutes: 6
         run: |
           set -euo pipefail
-          udid=$(xcrun simctl list devices available -j | python -c 'import json,sys; print(next(d["udid"] for r, ds in reversed(list(json.load(sys.stdin)["devices"].items())) if ".iOS-" in r for d in ds if d["name"].startswith("iPhone") and d.get("isAvailable")))')
-          state=$(xcrun simctl list devices -j | python -c 'import json,sys; print(next(d["state"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["udid"]==sys.argv[1]))' "$udid")
-          if [ "$state" = Shutdown ]; then xcrun simctl boot "$udid"; fi
-          xcrun simctl bootstatus "$udid" -b
-          xcrun simctl keychain "$udid" add-root-cert "$RUNNER_TEMP/sgr-ios-lab/root.crt"
+          udid=$(xcrun simctl list devices booted -j | python -c 'import json,sys; print(next((d["udid"] for r, ds in json.load(sys.stdin)["devices"].items() if ".iOS-" in r for d in ds if d["name"].startswith("iPhone") and d.get("isAvailable")), ""))')
+          if [ -z "$udid" ]; then
+            udid=$(xcrun simctl list devices available -j | python -c 'import json,sys; print(next(d["udid"] for r, ds in reversed(list(json.load(sys.stdin)["devices"].items())) if ".iOS-" in r for d in ds if d["name"].startswith("iPhone") and d.get("isAvailable")))')
+            echo "Arrancando el iPhone seleccionado"
+            xcrun simctl boot "$udid"
+          fi
+          echo "SGR_SIMULATOR=$udid" >> "$GITHUB_ENV"
+          python - "$udid" "$RUNNER_TEMP/sgr-ios-lab/root.crt" <<'PY'
+          import subprocess, sys, time
+          for attempt in range(20):
+              try:
+                  subprocess.run(["xcrun", "simctl", "keychain", sys.argv[1], "add-root-cert", sys.argv[2]],
+                                 check=True, timeout=8, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                  print("CA temporal importada en el simulador")
+                  break
+              except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                  time.sleep(5)
+          else:
+              raise SystemExit("El servicio de Keychain del simulador no estuvo listo para importar la CA")
+          PY
+      - name: Ejecutar el recorrido iOS contra el laboratorio
+        working-directory: mobile/ios
+        timeout-minutes: 17
+        run: |
+          set -euo pipefail
           printf '%s\n' 'SLASH = /' 'SGR_BASE_URL = https:$(SLASH)$(SLASH)localhost:18443' > Config/Ensayo.local.xcconfig
           xcodegen generate
-          xcodebuild test -project SGR.xcodeproj -scheme SGR-Ensayo -destination "platform=iOS Simulator,id=$udid" \
+          xcodebuild test -project SGR.xcodeproj -scheme SGR-Ensayo -destination "platform=iOS Simulator,id=$SGR_SIMULATOR" \
             -only-testing:SGRUITests/LiveIntegrationTests -parallel-testing-enabled NO \
             -resultBundlePath "$RUNNER_TEMP/SGRIntegracion.xcresult" CODE_SIGNING_ALLOWED=NO
           xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/SGRIntegracion.xcresult" \
             | python -c 'import json,sys; s=json.load(sys.stdin); assert s["passedTests"]==1 and s["failedTests"]==0 and s["skippedTests"]==0; print("Integración real: 1 aprobada")' \
             | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Exportar capturas sintéticas
+        if: always()
+        run: |
+          result="$RUNNER_TEMP/SGRIntegracion.xcresult"
+          if [ -d "$result" ]; then
+            xcrun xcresulttool export attachments --path "$result" --output-path "$RUNNER_TEMP/sgr-ios-capturas"
+          fi
       - name: Publicar resultados sintéticos
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: sgr-ios-integracion
-          path: ${{ runner.temp }}/SGRIntegracion.xcresult
+          path: |
+            ${{ runner.temp }}/SGRIntegracion.xcresult
+            ${{ runner.temp }}/sgr-ios-capturas
           if-no-files-found: ignore
           retention-days: 7
