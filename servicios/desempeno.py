@@ -1,10 +1,6 @@
-"""Cumplimiento por colaborador, como las hojas por cargo, SEMAFORO y RESUMEN de la matriz SGR.
+"""Motor oficial de cumplimiento personal y colectivo del SGR."""
 
-Cumplimiento total = Σ (ponderador × cumplimiento del ítem)
-                     + felicitaciones (hasta el máximo del período) − reclamos,
-acotado entre 0 % y el tope del colaborador (150 %).
-"""
-
+from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
 
@@ -20,13 +16,17 @@ def periodo_del_panel(hoy):
 	return periodos.filter(fecha_inicio__lte=hoy, fecha_termino__gte=hoy).first() or periodos.first()
 
 
-def metas_vigentes(funcionario, periodo):
-	"""Metas personales del período más las del cargo para los ítems sin meta personal."""
-	personales = list(Meta.objects.filter(periodo=periodo, funcionario=funcionario).select_related("item", "periodo"))
+def metas_vigentes(funcionario, periodo, *, datos=None):
+	"""Metas personales más las del cargo para los ítems sin meta personal."""
+	if datos is None:
+		datos = DatosDesempeno([funcionario], periodo, solo_metas=True)
+	personales = datos.metas_personales[funcionario.pk]
 	cubiertos = {meta.item_id for meta in personales}
-	del_cargo = Meta.objects.filter(periodo=periodo, cargo=funcionario.cargo_id, funcionario__isnull=True).exclude(item_id__in=cubiertos).select_related("item", "periodo")
-	metas = personales + [_meta_personal(meta, funcionario) for meta in del_cargo]
-	return sorted(metas, key=lambda meta: (-float(meta.ponderador), meta.item.nombre))
+	del_cargo = (
+		_meta_personal(meta, funcionario) for meta in datos.metas_cargo[funcionario.cargo_id]
+		if meta.item_id not in cubiertos
+	)
+	return sorted([*personales, *del_cargo], key=lambda meta: (-meta.ponderador, meta.item.nombre))
 
 
 def _meta_personal(meta_cargo, funcionario):
@@ -34,38 +34,93 @@ def _meta_personal(meta_cargo, funcionario):
 	return Meta(
 		pk=meta_cargo.pk, periodo=meta_cargo.periodo, item=meta_cargo.item, funcionario=funcionario,
 		objetivo=meta_cargo.objetivo, ponderador=meta_cargo.ponderador, version=meta_cargo.version,
+		objetivo_base_ausencia=meta_cargo.objetivo_base_ausencia,
 	)
 
 
-def _contar_reconocimientos(funcionario, periodo):
-	from oficina.models import Reconocimiento
+class DatosDesempeno:
+	"""Obtiene los insumos del motor en lotes para todos los miembros del ámbito."""
+	def __init__(self, funcionarios, periodo, *, solo_metas=False):
+		ids = [funcionario.pk for funcionario in funcionarios]
+		cargos = {funcionario.cargo_id for funcionario in funcionarios}
+		self.metas_personales = defaultdict(list)
+		self.metas_cargo = defaultdict(list)
+		self.avances = defaultdict(dict)
+		self.tasas = {}
+		self.ingresos = {}
+		self.reconocimientos = {}
+		self.anterior = None
+		if not ids:
+			return
+		metas = Meta.objects.filter(periodo=periodo).filter(
+			Q(funcionario_id__in=ids) | Q(cargo_id__in=cargos, funcionario__isnull=True),
+		).select_related("item")
+		hay_tubo = False
+		items_contables = set()
+		for meta in metas:
+			meta.periodo = periodo
+			if meta.funcionario_id is not None:
+				self.metas_personales[meta.funcionario_id].append(meta)
+			else:
+				self.metas_cargo[meta.cargo_id].append(meta)
+			if meta.item.tipo_medicion == "tasa_tubo":
+				hay_tubo = True
+			if meta.item.tipo_medicion in ("conteo", "emergencia"):
+				items_contables.add(meta.item_id)
+		if solo_metas:
+			return
 
-	vigentes = Reconocimiento.objects.filter(funcionario=funcionario, periodo=periodo, estado="vigente")
-	# Sin el archivo del delegado la felicitación no entra al bono.
-	felicitaciones = vigentes.filter(tipo="felicitacion").exclude(respaldo="").count()
-	return felicitaciones, vigentes.filter(tipo="reclamo").count()
+		actividades = Actividad.objects.filter(funcionario_id__in=ids, periodo=periodo).order_by()
+		for funcionario, item, total in actividades.puntuables().filter(item_id__in=items_contables).values_list(
+			"funcionario_id", "item_id",
+		).annotate(total=Count("pk")):
+			self.avances[funcionario][item] = total
+		if hay_tubo:
+			conteos = Meta.compromisos_computables(periodo).filter(responsable_id__in=ids).order_by().values_list(
+				"responsable_id",
+			).annotate(total=Count("pk"), realizados=Count("pk", filter=Q(estado="realizado")))
+			self.tasas = {funcionario: Meta.tasa_tubo(total, realizados) for funcionario, total, realizados in conteos}
+		self.ingresos = {
+			fila["funcionario_id"]: fila for fila in actividades.exclude(estado="anulada").values("funcionario_id").annotate(
+				ultima_ejecucion=Max("fecha"), ultimo_ingreso=Max("creada_en"), cantidad=Count("pk"),
+				pendientes=Count("pk", filter=Q(estado__in=("pendiente", "antecedentes"))),
+				aprobadas=Count("pk", filter=Q(estado="validada")), rechazadas=Count("pk", filter=Q(estado="rechazada")),
+			)
+		}
+		self.anterior = periodo.anterior()
+		periodos = [periodo.pk]
+		if self.anterior:
+			periodos.append(self.anterior.pk)
+		from oficina.models import Reconocimiento
+		conteos = Reconocimiento.objects.filter(
+			funcionario_id__in=ids, periodo_id__in=periodos, estado="vigente",
+		).order_by().values_list("funcionario_id", "periodo_id").annotate(
+			felicitaciones=Count("pk", filter=Q(tipo="felicitacion") & ~Q(respaldo="")),
+			reclamos=Count("pk", filter=Q(tipo="reclamo")),
+		)
+		self.reconocimientos = {(funcionario, periodo): (felicitaciones, reclamos) for funcionario, periodo, felicitaciones, reclamos in conteos}
 
 
-def alerta_rrhh(funcionario, periodo):
-	"""Reclamos en este período y en el anterior: la matriz pide informar a RRHH."""
-	from oficina.models import Reconocimiento
-
-	anterior = periodo.anterior()
-	if anterior is None:
+def alerta_rrhh(funcionario, periodo, *, datos=None):
+	"""Reclamos vigentes en este período y el anterior."""
+	if datos is None:
+		datos = DatosDesempeno([funcionario], periodo)
+	if datos.anterior is None:
 		return False
-	reclamos = Reconocimiento.objects.filter(funcionario=funcionario, tipo="reclamo", estado="vigente")
-	return reclamos.filter(periodo=periodo).exists() and reclamos.filter(periodo=anterior).exists()
+	actual = datos.reconocimientos.get((funcionario.pk, periodo.pk), (0, 0))
+	anterior = datos.reconocimientos.get((funcionario.pk, datos.anterior.pk), (0, 0))
+	return bool(actual[1] and anterior[1])
 
 
-def resumen_funcionario(funcionario, periodo, hoy=None):
+def resumen_funcionario(funcionario, periodo, hoy=None, *, datos=None):
 	hoy = hoy or timezone.localdate()
-	metas = metas_vigentes(funcionario, periodo)
-	actividades = Actividad.objects.filter(funcionario=funcionario, periodo=periodo)
-	items_contables = [meta.item_id for meta in metas if meta.item.tipo_medicion in ("conteo", "emergencia")]
-	avances = dict(actividades.puntuables().filter(item_id__in=items_contables).order_by().values_list("item_id").annotate(total=Count("pk")))
+	if datos is None:
+		datos = DatosDesempeno([funcionario], periodo)
+	metas = metas_vigentes(funcionario, periodo, datos=datos)
+	avances = datos.avances[funcionario.pk]
 	filas = []
 	for meta in metas:
-		avance = meta.avance_aprobado if meta.item.tipo_medicion == "tasa_tubo" else avances.get(meta.item_id, 0)
+		avance = datos.tasas.get(funcionario.pk, Decimal(0)) if meta.item.tipo_medicion == "tasa_tubo" else avances.get(meta.item_id, 0)
 		cumplimiento = meta.cumplimiento_decimal(avance)
 		filas.append({
 			"meta": meta,
@@ -78,18 +133,14 @@ def resumen_funcionario(funcionario, periodo, hoy=None):
 	suma_ponderadores = sum((meta.ponderador for meta in metas), Decimal(0))
 	configurado = {codigo for codigo, _, _ in METAS_POR_CARGO.get(funcionario.cargo.nombre, ())}
 	faltantes = sorted(configurado - {meta.item.codigo for meta in metas})
-	felicitaciones, reclamos = _contar_reconocimientos(funcionario, periodo)
+	felicitaciones, reclamos = datos.reconocimientos.get((funcionario.pk, periodo.pk), (0, 0))
 	bono = min(felicitaciones, periodo.maximo_felicitaciones) * periodo.bono_felicitacion
 	descuento = reclamos * periodo.descuento_reclamo
 	total = max(Decimal(0), min(gestion + bono - descuento, periodo.tope_cumplimiento))
-	ingresos = actividades.exclude(estado="anulada")
-	conteos = ingresos.aggregate(
-		ultima_ejecucion=Max("fecha"), ultimo_ingreso=Max("creada_en"), cantidad=Count("pk"),
-		pendientes=Count("pk", filter=Q(estado__in=("pendiente", "antecedentes"))),
-		aprobadas=Count("pk", filter=Q(estado="validada")), rechazadas=Count("pk", filter=Q(estado="rechazada")),
-	)
-	ultimo = timezone.localtime(conteos["ultimo_ingreso"]).date() if conteos["ultimo_ingreso"] else None
-	cantidad = conteos["cantidad"]
+	conteos = datos.ingresos.get(funcionario.pk, {})
+	ultimo_ingreso = conteos.get("ultimo_ingreso")
+	ultimo = timezone.localtime(ultimo_ingreso).date() if ultimo_ingreso else None
+	cantidad = conteos.get("cantidad", 0)
 	transcurridos = periodo.dias_transcurridos(hoy)
 	return {
 		"funcionario": funcionario,
@@ -105,22 +156,25 @@ def resumen_funcionario(funcionario, periodo, hoy=None):
 		"esperado": periodo.avance_esperado_decimal(hoy),
 		"semaforo": periodo.semaforo(total, hoy) if filas else "sin_metas",
 		"cumple_minimo": bool(filas) and total >= periodo.umbral_colectivo,
-		"ultima_ejecucion": conteos["ultima_ejecucion"],
+		"ultima_ejecucion": conteos.get("ultima_ejecucion"),
 		"ultimo_ingreso": ultimo,
 		"dias_sin_ingreso": periodo.contar_dias_laborales(ultimo + timedelta(days=1), hoy) if ultimo else None,
 		"ingresos": cantidad,
-		"pendientes": conteos["pendientes"],
-		"aprobadas": conteos["aprobadas"],
-		"rechazadas": conteos["rechazadas"],
-		"puntuables": sum(avances.values()),
+		"pendientes": conteos.get("pendientes", 0),
+		"aprobadas": conteos.get("aprobadas", 0),
+		"rechazadas": conteos.get("rechazadas", 0),
+		"puntuables": sum(avances.get(meta.item_id, 0) for meta in metas if meta.item.tipo_medicion in ("conteo", "emergencia")),
 		"ingresos_diarios": cantidad / transcurridos if transcurridos else 0,
-		"alerta_rrhh": alerta_rrhh(funcionario, periodo),
+		"alerta_rrhh": alerta_rrhh(funcionario, periodo, datos=datos),
 	}
 
 
-def resumen_equipo(funcionarios, periodo, hoy=None):
+def resumen_equipo(funcionarios, periodo, hoy=None, *, datos=None):
 	"""Filas del RESUMEN ordenadas por cumplimiento, con ranking y promedio del equipo."""
-	filas = [resumen_funcionario(funcionario, periodo, hoy) for funcionario in funcionarios]
+	funcionarios = list(funcionarios)
+	if datos is None:
+		datos = DatosDesempeno(funcionarios, periodo)
+	filas = [resumen_funcionario(funcionario, periodo, hoy, datos=datos) for funcionario in funcionarios]
 	filas.sort(key=lambda fila: (not fila["filas"], -fila["total"], fila["funcionario"].nombre_completo))
 	con_metas = [fila for fila in filas if fila["filas"]]
 	for posicion, fila in enumerate(filas, start=1):

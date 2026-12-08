@@ -1,7 +1,7 @@
 from django.urls import path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerSplitView
 
-from . import views
+from . import aprobaciones, catalogos, compromisos, evidencias, indicadores, views
 
 app_name = "api"
 
@@ -31,8 +31,37 @@ urlpatterns = [
     path("actividades/", views.actividades_lista, name="actividades_lista"),
     re_path(r"^actividades/exportar/(?P<formato>excel|pdf)/$", views.actividades_exportar, name="actividades_exportar"),
     path("actividades/<int:pk>/", views.actividad_detalle, name="actividad_detalle"),
+    path("actividades/<int:pk>/evidencias/", evidencias.actividad_evidencias, name="actividad_evidencias"),
+    path("evidencias/<int:pk>/", evidencias.evidencia_detalle, name="evidencia_detalle"),
+    path("evidencias/<int:pk>/archivo/", evidencias.evidencia_archivo, name="evidencia_archivo"),
+    path("evidencias/<int:pk>/revision/", evidencias.evidencia_revision, name="evidencia_revision"),
+    path("evidencias/<int:pk>/reenviar/", evidencias.evidencia_reenvio, name="evidencia_reenvio"),
     path("actividades/<int:pk>/revision/", views.actividad_revision, name="actividad_revision"),
     path("actividades/<int:pk>/tareas/<int:tarea_pk>/", views.tarea_marcar, name="tarea_marcar"),
+    # API móvil del Tubo
+    path("compromisos/", compromisos.compromisos_lista, name="compromisos_lista"),
+    path("compromisos/<int:pk>/", compromisos.compromiso_detalle, name="compromiso_detalle"),
+    path("compromisos/<int:pk>/historial/", compromisos.compromiso_historial, name="compromiso_historial"),
+    path("compromisos/<int:pk>/actividades/", compromisos.compromiso_actividades, name="compromiso_actividades"),
+    path("compromisos/<int:pk>/reasignar/", compromisos.compromiso_reasignar, name="compromiso_reasignar"),
+    path("periodos/", indicadores.periodos_lista, name="periodos_lista"),
+    path("periodos/<int:pk>/", indicadores.periodo_detalle, name="periodo_detalle"),
+    path("metas/", indicadores.metas_lista, name="metas_lista"),
+    path("metas/<int:pk>/", indicadores.meta_detalle, name="meta_detalle"),
+    path("indicadores/", indicadores.indicadores, name="indicadores"),
+    path("indicadores/personales/", indicadores.indicadores_personales, name="indicadores_personales"),
+    path("indicadores/funcionarios/<int:pk>/", indicadores.indicador_funcionario, name="indicador_funcionario"),
+    path("indicadores/delegaciones/", indicadores.indicadores_delegaciones, name="indicadores_delegaciones"),
+    path("indicadores/delegaciones/<int:pk>/", indicadores.indicador_delegacion, name="indicador_delegacion"),
+    path("notificaciones/", indicadores.notificaciones, name="notificaciones"),
+    path("catalogos/", catalogos.indice, name="catalogos"),
+    *[
+        path(f"catalogos/{clave}/", vista, name=f"catalogo_{clave.replace('-', '_')}")
+        for clave, vista in catalogos.CATALOGOS.items()
+    ],
+    path("aprobaciones/", aprobaciones.indice, name="aprobaciones"),
+    path("aprobaciones/actividades/", aprobaciones.actividades, name="aprobaciones_actividades"),
+    path("aprobaciones/evidencias/", aprobaciones.evidencias, name="aprobaciones_evidencias"),
     # Documentación OpenAPI
     path("esquema/", SpectacularAPIView.as_view(), name="esquema"),
     path("swagger/", SpectacularSwaggerSplitView.as_view(url_name="api:esquema"), name="swagger"),

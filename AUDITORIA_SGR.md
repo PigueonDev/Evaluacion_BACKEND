@@ -276,3 +276,102 @@ Base `ad80420`. Se incorporaron documentación, controles de laboratorio y proce
 - El reparto de tareas de Verificador y Usuario de Consulta queda pendiente de cotejo con la guía municipal original. El 85 % de PYG conserva sus ponderadores transcritos. Quedan pendientes las pruebas de aceptación sobre la instalación receptora y el cierre municipal.
 
 [Matriz, hallazgos y decisiones](docs/AUDITORIA_PERFILES_SGR.md) · [Evidencias](evidencias/perfiles/README.md) · [Instalación y rollback en EC2](docs/DESPLIEGUE_EC2.md#9-actualización-de-roles-y-responsabilidades)
+
+## Etapa 8A.2 · API móvil de compromisos e historial · 8 de diciembre de 2026
+
+Base verificada `982da4dc24967b0ee65574d9e5a5047e16b9db32` en `mejoras/etapa8a-api-movil`. La etapa agrega publicación, listado, detalle, edición parcial, historial, actividades y reasignación. Las rutas usan los permisos del SGR, JWT y paginación. El portal y la API comparten el formulario de compromisos y las transacciones de alta y edición. La reasignación conserva la transacción del Delegado y comprueba la versión dentro del bloqueo. Las escrituras registran historial y auditoría.
+
+| Hallazgo | Corrección |
+| --- | --- |
+| La publicación y edición residían en la vista web y el bloqueo de edición se obtenía mediante una segunda consulta sin filtro territorial. | Extraer transacciones comunes y aplicar el filtro territorial en la consulta bloqueante. |
+| Editar un compromiso con actividades vinculadas podía trasladarlo a una delegación incompatible y propagar el solicitante a vínculos históricos de otro ámbito. | Validar el destino de todas las actividades y acotar la propagación al ámbito del compromiso. |
+| Las primeras respuestas OpenAPI mostraban un arreglo para los listados paginados. El enum de estado y el ID de operación del listado también generaban avisos. | Documentar el objeto paginado, nombrar el enum del Tubo y asignar un ID único al listado. |
+
+| Archivos | Cambios |
+| --- | --- |
+| `api/compromisos.py`, `api/urls.py` | Endpoints, validación de entrada, permisos, respuestas por perfil, control de versión y OpenAPI. |
+| `servicios/transacciones.py`, `servicios/views.py` | Operaciones compartidas, alcance, bloqueo, historial y auditoría. |
+| `servicios/models.py` | Ámbito de propagación a actividades y casos. |
+| `laserena/settings.py` | Nombre estable del enum en OpenAPI. |
+| `api/tests_compromisos.py` | Pruebas de integración y concurrencia con datos sintéticos. |
+| `AUDITORIA_SGR.md`, `docs/DESPLIEGUE_EC2.md`, `docs/API_MOVIL.md`, `docs/PRUEBAS_API_MOVIL.md` | Contrato, registro real, preparación y rollback. |
+
+**Ejecuciones:** línea base SQLite de 233 casos, con 232 aprobados y uno omitido. Las 11 pruebas nuevas aprobaron. La regresión SQLite ejecutó 244 casos, con 243 aprobados y uno omitido. OpenAPI validado sin errores ni advertencias, `check` sin incidencias y sin cambios de migración. MariaDB quedó bloqueado antes de la creación de la base temporal por `OperationalError 2003 / WinError 10013`. La etapa se verificó con datos sintéticos. Quedan pendientes MariaDB y la aceptación en EC2.
+
+[Contrato API](docs/API_MOVIL.md) · [Registro y comandos](docs/PRUEBAS_API_MOVIL.md) · [Rollback en EC2](docs/DESPLIEGUE_EC2.md#10-etapa-8a2--api-móvil-de-compromisos)
+
+## Etapa 8A.3 · Evidencias privadas · 8 de diciembre de 2026
+
+Base verificada `9a11623d7add8bb3186a47e47b3894bbc2e52195` en `mejoras/etapa8a-api-movil`. Se incorporan seis operaciones de lista, carga multipart, detalle, descarga JWT, revisión y reenvío. El flujo de evidencias y la descarga por sesión comparten reglas con la API.
+
+| Hallazgo | Corrección |
+| --- | --- |
+| La validación permitía una extensión que no correspondía al formato admitido y la subida conservaba el nombre de origen. | Comparar formato decodificado y extensión, verificar imagen y tamaño, retirar etiquetas privadas reconocidas de archivos nuevos y publicar un nombre generado. |
+| El archivo se guardaba antes de completar la auditoría y sobrevivía a determinadas reversiones. | Verificar la huella del archivo persistido y compensar su escritura al fallar el almacenamiento o revertirse la transacción. |
+| La descarga web dependía del decorador de sesión y la revisión bloqueaba la evidencia sin volver a verificar la delegación. | Reutilizar la entrega de archivos tras autorizar por recurso y credencial. Bloquear la ficha, la actividad y luego la evidencia en las escrituras, con ámbito comprobado bajo bloqueo. |
+| El reenvío del portal y los reintentos móviles necesitaban mantener el flujo y su trazabilidad. | Extraer el reenvío del portal y registrar el cambio real. Limitar la clave UUID de carga a actividad y autor con restricción única y huella. |
+| Al usar nombres generados en Windows, la validación canónica recibió separadores locales. | Convertir el nombre generado a POSIX antes de verificar ruta y archivos. |
+
+| Archivos | Cambio |
+| --- | --- |
+| `api/evidencias.py`, `api/urls.py`, `api/compromisos.py` | Endpoints, permisos, documentación OpenAPI y reutilización del manejo de contención. |
+| `servicios/models.py`, `servicios/transacciones.py`, `servicios/views.py`, `servicios/migrations/0017_evidencia_idempotencia.py` | Validación, escrituras compartidas, reenvío, limpieza e idempotencia. |
+| `laserena/archivos.py`, `deploy/nginx.conf` | Entrega privada compartida, nombres de descarga y defensa contra enlaces en el proxy. |
+| `api/tests_evidencias.py` | Suite sintética de evidencias y concurrencia. |
+| `AUDITORIA_SGR.md`, `docs/API_MOVIL.md`, `docs/PRUEBAS_API_MOVIL.md`, `docs/DESPLIEGUE_EC2.md` | Contrato, evidencias de prueba, límites y rollback. |
+
+La línea base SQLite registró 243 aprobadas y una omitida entre 244 pruebas. Aprobaron las 17 nuevas. La regresión completa registró 260 aprobadas y una omitida entre 261 pruebas, sin fallos ni errores. Pasaron las comprobaciones de dependencias, Django y OpenAPI, y la migración se ensayó en ambos sentidos en SQLite. MariaDB sigue pendiente por `OperationalError 2003 / WinError 10013`. La entrega Nginx y Gunicorn queda pendiente de validación en un entorno de ensayo. Las pruebas usaron imágenes y almacenamiento sintéticos.
+
+[Contrato móvil](docs/API_MOVIL.md#etapa-8a3--evidencias-privadas) · [Resultados](docs/PRUEBAS_API_MOVIL.md#etapa-8a3--evidencias-privadas) · [Instalación y rollback](docs/DESPLIEGUE_EC2.md#11-etapa-8a3--evidencias-privadas)
+
+## Etapa 8A.4 · Metas, indicadores y notificaciones · 8 de diciembre de 2026
+
+Base GitHub verificada `1005ba9367cbc116155c044c03c524bd242d544f` en `mejoras/etapa8a-api-movil`. Se conservan las diez rutas solicitadas como operaciones de lectura. La API reutiliza el motor oficial, las reglas del calendario, el alcance de informes y los orígenes de avisos del portal.
+
+| Hallazgo | Corrección |
+| --- | --- |
+| El cálculo colectivo solicitaba metas, avances, reconocimientos y datos de actividad por cada colaborador. | Obtener insumos por lote para el mismo cálculo individual y colectivo. El redondeo del Tubo permanece en la función de modelo compartida. |
+| El centro web calculaba pendientes y alertas dentro de la vista HTML. | Extraer los datos compartidos y usar los mismos filtros y semáforo. Reusar el criterio del Tubo para avisos de plazo. |
+| Los ceros internos del motor podían confundirse con falta de configuración al exponerlos a clientes. | Enviar nulos en totales sin metas, configuración explícita y valores decimales como cadenas. |
+| El nombre OpenAPI `ambito` colisionó con el de compromisos al agregar el esquema colectivo. | Nombrar los dos enums por separado y validar el esquema sin advertencias. |
+
+| Archivos | Cambio |
+| --- | --- |
+| `api/indicadores.py`, `api/serializers_indicadores.py`, `api/urls.py`, `laserena/settings.py` | Rutas, permisos, filtros, serialización decimal y OpenAPI. |
+| `servicios/desempeno.py`, `servicios/models.py` | Insumos por lote, cálculo oficial y calendario precargable. |
+| `servicios/informes.py`, `servicios/views.py`, `oficina/transacciones.py` | Reutilización de alcance, notificaciones, plazos y días de ausencia. |
+| `api/tests_indicadores.py` | Batería sintética, autorización y medición de consultas. |
+| `AUDITORIA_SGR.md`, `docs/API_MOVIL.md`, `docs/PRUEBAS_API_MOVIL.md`, `docs/DESPLIEGUE_EC2.md` | Contrato, resultados, limitaciones y rollback. |
+
+SQLite registró 260 aprobadas y una omitida entre 261 casos en la línea base. Aprobaron las 14 pruebas nuevas. La regresión registró 274 aprobadas y una omitida entre 275 casos, sin fallos ni errores. Pasaron las comprobaciones de dependencias, Django y OpenAPI. MariaDB permanece pendiente por `OperationalError 2003 / WinError 10013`. Sigue pendiente la validación operativa de Gunicorn y Nginx de 8A.3. No hay cambios de esquema en 8A.4. El alcance histórico se atribuye a la ficha vigente, como en los informes. Se conservan el 85 % de ponderadores PYG y la penalización parametrizada por reclamos.
+
+[Contrato](docs/API_MOVIL.md#etapa-8a4--períodos-metas-indicadores-y-notificaciones) · [Pruebas](docs/PRUEBAS_API_MOVIL.md#etapa-8a4--indicadores) · [Rollback](docs/DESPLIEGUE_EC2.md#12-etapa-8a4--consultas-de-indicadores)
+
+## Etapa 8A.5 · Catálogos y aprobaciones · 8 de diciembre de 2026
+
+Base GitHub `7a214f25dd67db706fea8fa13f229ab10161f105` en `mejoras/etapa8a-api-movil`. Se publican catorce consultas con JWT y el ámbito vigente del SGR. El índice expone los catálogos disponibles sin descargar sus registros. Las bandejas reutilizan las transacciones de revisión y reenvío.
+
+| Hallazgo | Corrección o decisión |
+| --- | --- |
+| La bandeja web ofrecía acciones para actividades de la semana con período cerrado, fecha futura o feriado. | Compartir el criterio de calendario, ámbito y estado entre web y API. Diferenciar si se puede revisar o aprobar. |
+| El subtipo se resolvía por su código, que es único solo dentro del tipo. | Validar el par padre-código y usarlo para las etiquetas y la forma de entrega. |
+| Los formularios y la API necesitaban los mismos selectores operativos. | Compartir funciones registrables, servicios, unidades, atenciones y organizaciones seleccionables. |
+| El colectivo histórico podía variar tras un traslado o baja. | Los casos sintéticos confirmaron la atribución a la ficha vigente y la exclusión del colectivo tras desactivación, con detalle histórico conservado. La reconstrucción de adscripciones requiere ratificación y datos históricos. |
+
+| Archivos | Cambio |
+| --- | --- |
+| `api/catalogos.py`, `api/aprobaciones.py`, `api/urls.py`, `api/serializers.py` | Contratos, filtros, permisos y selectores móviles. |
+| `servicios/catalogos.py`, `servicios/forms.py`, `servicios/models.py`, `organizaciones/selectores.py`, `oficina/forms.py` | Selectores compartidos y vínculo de tipo y subtipo. |
+| `servicios/bandejas.py`, `servicios/views.py`, `templates/servicios/aprobaciones.html` | Selección compartida y controles que corresponden a cada estado. |
+| `api/tests_catalogos.py`, `api/tests_aprobaciones.py` | Batería sintética y medición de consultas. |
+| `AUDITORIA_SGR.md`, `docs/API_MOVIL.md`, `docs/PRUEBAS_API_MOVIL.md`, `docs/DESPLIEGUE_EC2.md` | Resultados, contratos, inventario y rollback. |
+
+La línea base SQLite tuvo 274 aprobadas y una omitida. Aprobaron las 12 pruebas nuevas. La regresión final registró 286 aprobadas y una omitida entre 287 casos, sin fallos ni errores. Django y OpenAPI aprobaron sus comprobaciones. MariaDB sigue pendiente por `OperationalError 2003 / WinError 10013`. No hay migraciones nuevas. Se preservan los pendientes operativos de 8A.3 y la ratificación de Verificador y Usuario de Consulta.
+
+## Etapas 8A.6, 8A.7 y 8A.8 · Candidata REST provisional
+
+Se agregó el contrato generado y versionado de API 1.0.0, con 61 operaciones canónicas trazables. La revisión corrigió la documentación de las respuestas JWT y añadió `Cache-Control: private, no-store` y avisos de despliegue sobre la clave de firma. La prueba integrada recorre autenticación, catálogos, compromiso, tareas, foto, reintento, descarga, aislamiento, revisión, indicador, auditoría y revocación.
+
+SQLite: línea base de 287 casos con 286 aprobados. Candidata de 290 casos con 289 aprobados. Ambas tuvieron una omisión por bloqueo de fila y cero fallos o errores. Pasó la reversión y reaplicación SQLite de 0017. [Seguridad](docs/SEGURIDAD_API_MOVIL.md) · [Manifiesto y rollback](docs/ENTREGA_API_MOVIL.md)
+
+La validación posterior en GitHub Actions aprobó 290 pruebas en MariaDB 11.4.14, sin omisiones, y el ciclo de reversión y reaplicación de 0017. El resultado corresponde al SHA `c5ab60f6dbfd0962d951ae2eb3a4870e9a83403e` en un entorno descartable. Sigue pendiente la validación efectiva del proxy Linux y el escaneo de vulnerabilidades de dependencias. [Resultado de CI](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48022729513)

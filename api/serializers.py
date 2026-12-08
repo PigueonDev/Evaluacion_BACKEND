@@ -11,16 +11,17 @@ from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError as DjangoValidationError
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
+from servicios.catalogos import items_registrables, servicios_activos, unidades_activas
 from rest_framework.serializers import as_serializer_error
 from rest_framework.settings import api_settings
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from institucional.forms import UsuarioForm
-from institucional.models import Cargo, Delegacion, Funcionario, UnidadMunicipal
-from laserena.permisos import GRUPOS_SGR, acotar_territorio, grupo_usuario
+from institucional.models import Cargo, Delegacion, Funcionario
+from laserena.permisos import GRUPOS_SGR, grupo_usuario
 from oficina.models import Carta
-from organizaciones.models import OrganizacionComunitaria
-from servicios.models import TELEFONO_ACTIVIDAD, Actividad, Compromiso, ItemMedicion, Periodo, Servicio, TareaPreparatoria
+from organizaciones.selectores import organizaciones_seleccionables
+from servicios.models import TELEFONO_ACTIVIDAD, Actividad, Compromiso, Periodo, TareaPreparatoria
 from servicios.transacciones import actualizar_actividad, registrar_actividad
 
 User = get_user_model()
@@ -215,10 +216,10 @@ class CartaAdminSerializer(ValidacionModeloMixin, serializers.ModelSerializer):
     """Perfil Administrador: carta completa, incluido el contacto del remitente y quién la registró."""
 
     delegacion = serializers.PrimaryKeyRelatedField(queryset=Delegacion.objects.filter(activa=True))
-    organizacion = serializers.PrimaryKeyRelatedField(queryset=OrganizacionComunitaria.objects.exclude(estado="inactiva"), required=False, allow_null=True)
+    organizacion = serializers.PrimaryKeyRelatedField(queryset=organizaciones_seleccionables(), required=False, allow_null=True)
     derivada_a = serializers.PrimaryKeyRelatedField(queryset=Funcionario.objects.filter(activo=True), required=False, allow_null=True, help_text="Funcionario de la misma delegación.")
-    derivada_a_unidad = serializers.PrimaryKeyRelatedField(queryset=UnidadMunicipal.objects.filter(activa=True), required=False, allow_null=True)
-    encargado_seguimiento = serializers.PrimaryKeyRelatedField(queryset=UnidadMunicipal.objects.filter(activa=True), required=False, allow_null=True)
+    derivada_a_unidad = serializers.PrimaryKeyRelatedField(queryset=unidades_activas(), required=False, allow_null=True)
+    encargado_seguimiento = serializers.PrimaryKeyRelatedField(queryset=unidades_activas(), required=False, allow_null=True)
     delegacion_nombre = serializers.CharField(source="delegacion.nombre", read_only=True)
     derivada_a_nombre = serializers.CharField(source="derivada_a.nombre_completo", read_only=True, default=None)
     estado_texto = serializers.CharField(source="get_estado_display", read_only=True)
@@ -255,7 +256,7 @@ class CartaUsuarioSerializer(CartaAdminSerializer):
         request = self.context.get("request")
         if request is not None:
             campo = campos["organizacion"]
-            campo.queryset = acotar_territorio(campo.queryset, request.user, "territorio_id")
+            campo.queryset = organizaciones_seleccionables(request.user)
         return campos
 
     class Meta(CartaAdminSerializer.Meta):
@@ -353,10 +354,10 @@ class ActividadEdicionSerializer(serializers.ModelSerializer):
     """Campos que se pueden modificar mientras la actividad está pendiente y su semana sigue abierta."""
 
     periodo = serializers.PrimaryKeyRelatedField(queryset=Periodo.objects.filter(estado="abierto"))
-    item = serializers.PrimaryKeyRelatedField(queryset=ItemMedicion.objects.filter(activo=True).exclude(tipo_medicion="tasa_tubo"))
-    servicio = serializers.PrimaryKeyRelatedField(queryset=Servicio.objects.filter(activo=True), required=False, allow_null=True)
+    item = serializers.PrimaryKeyRelatedField(queryset=items_registrables())
+    servicio = serializers.PrimaryKeyRelatedField(queryset=servicios_activos(), required=False, allow_null=True)
     compromiso = serializers.PrimaryKeyRelatedField(queryset=Compromiso.objects.abiertos(), required=False, allow_null=True, help_text="Ingreso al tubo abierto de la misma delegación.")
-    derivado_a = serializers.PrimaryKeyRelatedField(queryset=UnidadMunicipal.objects.filter(activa=True), required=False, allow_null=True)
+    derivado_a = serializers.PrimaryKeyRelatedField(queryset=unidades_activas(), required=False, allow_null=True)
     fecha = serializers.DateField(help_text="Día hábil de la semana en curso; no se aceptan fechas futuras.")
 
     class Meta:
@@ -398,7 +399,7 @@ class ActividadEdicionSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         titular = self.titular(attrs)
         item = attrs.get("item")
-        if titular is not None and item is not None and titular.cargo.funciones.exists() and not titular.cargo.funciones.filter(pk=item.pk).exists():
+        if titular is not None and item is not None and not items_registrables(titular.cargo_id).filter(pk=item.pk).exists():
             raise serializers.ValidationError({"item": f"El ítem no es una función del cargo {titular.cargo.nombre}."})
         compromiso = attrs.get("compromiso")
         if titular is not None and compromiso is not None and compromiso.delegacion_id != titular.delegacion_id:

@@ -20,7 +20,7 @@ from .models import AjusteMeta, Ausencia
 CENTESIMA = Decimal("0.01")
 
 
-def _dias_ausente(funcionario, periodo):
+def dias_ausente(funcionario, periodo):
 	ausencias = Ausencia.objects.filter(funcionario=funcionario, periodo=periodo, estado="vigente")
 	rangos = ausencias.order_by().values_list("fecha_inicio", "fecha_termino")
 	return sum(periodo.contar_dias_laborales(desde, hasta) for desde, hasta in rangos)
@@ -104,7 +104,7 @@ def registrar_ausencia(ausencia, usuario, hoy=None):
 	metas = _metas_del_funcionario(funcionario, periodo)
 	if not metas:
 		raise ValidationError("El funcionario no tiene metas en este período; no hay nada que ajustar.")
-	disponibles_antes = periodo.dias_totales - _dias_ausente(funcionario, periodo)
+	disponibles_antes = periodo.dias_totales - dias_ausente(funcionario, periodo)
 	disponibles_despues = disponibles_antes - ausencia.dias
 	if disponibles_despues <= 0:
 		raise ValidationError("La ausencia cubre todos los días disponibles del período.")
@@ -135,7 +135,7 @@ def anular_ausencia(ausencia, usuario, hoy=None):
 	if ausencia.periodo.estado != "abierto":
 		raise ValidationError("El período está cerrado; la ausencia no se puede anular.")
 	periodo = ausencia.periodo
-	disponibles_con = periodo.dias_totales - _dias_ausente(ausencia.funcionario, periodo)
+	disponibles_con = periodo.dias_totales - dias_ausente(ausencia.funcionario, periodo)
 	disponibles_sin = disponibles_con + ausencia.dias
 	metas = Meta.objects.select_for_update().filter(
 		periodo=periodo, funcionario_id=funcionario_id,

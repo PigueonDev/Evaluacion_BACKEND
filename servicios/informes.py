@@ -12,7 +12,7 @@ from api.exportar import exportar, MAXIMO_FILAS
 from institucional.models import Cargo, Delegacion, Funcionario
 from laserena.permisos import es_administrador, es_supervisor, perfil_funcionario, solo_personal
 
-from .desempeno import periodo_del_panel, resumen_funcionario
+from .desempeno import DatosDesempeno, periodo_del_panel, resumen_funcionario
 from .models import Actividad, Meta, Periodo
 from .reglas import inicio_semana, semana_abierta
 
@@ -27,6 +27,13 @@ def colaboradores_visibles(usuario):
     if es_supervisor(usuario):
         return funcionarios.filter(delegacion_id=perfil.delegacion_id)
     return funcionarios.filter(pk=perfil.pk)
+
+
+def colaboradores_con_historial(funcionarios, periodos):
+    historial = {"funcionario_id": OuterRef("pk"), "periodo_id__in": periodos}
+    return funcionarios.filter(
+        Q(activo=True) | Exists(Actividad.objects.filter(**historial)) | Exists(Meta.objects.filter(**historial))
+    )
 
 
 class FiltrosInforme(forms.Form):
@@ -89,10 +96,7 @@ def informe(request, formato=None, cierre=False):
         anterior = filtros["comparar"]
         # Incluir fichas inactivas con datos del trimestre para conservar su visibilidad histórica.
         periodos_informe = [p.pk for p in (periodo, anterior) if p]
-        historial = {"funcionario_id": OuterRef("pk"), "periodo_id__in": periodos_informe}
-        visibles = visibles.filter(
-            Q(activo=True) | Exists(Actividad.objects.filter(**historial)) | Exists(Meta.objects.filter(**historial))
-        ).order_by("nombre_completo", "pk")
+        visibles = colaboradores_con_historial(visibles, periodos_informe).order_by("nombre_completo", "pk")
         for campo in ("delegacion", "cargo", "funcionario"):
             if filtros[campo]:
                 visibles = visibles.filter(**{"pk" if campo == "funcionario" else campo: filtros[campo].pk})
@@ -115,33 +119,37 @@ def informe(request, formato=None, cierre=False):
     return render(request, "servicios/informe.html", contexto)
 
 
-@solo_personal
-@never_cache
-@require_safe
-def notificaciones(request):
-    hoy = timezone.localdate()
-    visibles = colaboradores_visibles(request.user)
+def datos_notificaciones(usuario, hoy):
+    visibles = colaboradores_visibles(usuario)
     periodo = periodo_del_panel(hoy)
-    revisa = es_administrador(request.user) or es_supervisor(request.user)
+    revisa = es_administrador(usuario) or es_supervisor(usuario)
     pendientes = Actividad.objects.filter(funcionario__in=visibles, estado__in=("pendiente", "antecedentes"))
     if revisa:
         pendientes = pendientes.filter(periodo__estado="abierto", fecha__range=(inicio_semana(hoy), hoy))
-        revisables = [p.pk for p in Periodo.objects.filter(estado="abierto", fecha_inicio__lte=hoy, fecha_termino__gte=hoy)
+        revisables = [p.pk for p in Periodo.objects.filter(estado="abierto", fecha_inicio__lte=hoy, fecha_termino__gte=hoy).prefetch_related("dias_no_computables")
                       if semana_abierta(hoy, hoy, p.fechas_no_computables)]
         pendientes = pendientes.filter(periodo_id__in=revisables)
-        perfil = perfil_funcionario(request.user)
+        perfil = perfil_funcionario(usuario)
         if perfil:
             pendientes = pendientes.exclude(funcionario=perfil)
     elif periodo:
         pendientes = pendientes.filter(periodo=periodo)
     else:
         pendientes = pendientes.none()
-    alertas = []
+    filas = []
     if periodo and periodo.fecha_inicio <= hoy <= periodo.fecha_termino:
-        for funcionario in visibles.filter(activo=True).order_by("nombre_completo", "pk").iterator(chunk_size=100):
-            fila = resumen_funcionario(funcionario, periodo, hoy)
-            if fila["semaforo"] in ("rojo", "ambar"):
-                alertas.append(fila)
+        funcionarios = list(visibles.filter(activo=True).order_by("nombre_completo", "pk"))
+        datos = DatosDesempeno(funcionarios, periodo)
+        filas = [resumen_funcionario(funcionario, periodo, hoy, datos=datos) for funcionario in funcionarios]
+    return periodo, revisa, pendientes, filas
+
+
+@solo_personal
+@never_cache
+@require_safe
+def notificaciones(request):
+    periodo, revisa, pendientes, filas = datos_notificaciones(request.user, timezone.localdate())
+    alertas = [fila for fila in filas if fila["semaforo"] in ("rojo", "ambar")]
     pagina = Paginator(alertas, 25).get_page(request.GET.get("pagina"))
     return render(request, "servicios/notificaciones.html", {
         "periodo": periodo, "pendientes": pendientes.count(), "revisa": revisa, "alertas": pagina,

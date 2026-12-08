@@ -20,7 +20,7 @@ TOPE_ITEM = 120
 User = get_user_model()
 
 EXTENSIONES_EVIDENCIA = ["jpg", "jpeg", "png", "webp"]
-FORMATOS_IMAGEN_EVIDENCIA = {"JPEG", "PNG", "WEBP"}
+FORMATOS_IMAGEN_EVIDENCIA = {"jpg": "JPEG", "jpeg": "JPEG", "png": "PNG", "webp": "WEBP"}
 TAMANO_MAXIMO_EVIDENCIA = 5 * 1024 * 1024
 MOTIVO_RECHAZO_MAX = 280
 TELEFONO_ACTIVIDAD = re.compile(r"^\+?[0-9][0-9\s-]{7,18}$")
@@ -48,16 +48,22 @@ def validar_imagen_evidencia(archivo):
 	try:
 		if hasattr(archivo, "seek"):
 			archivo.seek(0)
-		imagen = Image.open(archivo)
-		imagen.load()
-		formato = (imagen.format or "").upper()
-	except (UnidentifiedImageError, OSError, ValueError):
+		with Image.open(archivo, formats=list(set(FORMATOS_IMAGEN_EVIDENCIA.values()))) as imagen:
+			formato = imagen.format
+			if Image.MAX_IMAGE_PIXELS and imagen.width * imagen.height > Image.MAX_IMAGE_PIXELS:
+				raise ValidationError("La imagen tiene demasiados píxeles.")
+			imagen.verify()
+		archivo.seek(0)
+		with Image.open(archivo, formats=[formato]) as imagen:
+			imagen.load()
+	except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
 		raise ValidationError("El archivo no es una imagen PNG, JPG o WebP válida.")
 	finally:
 		if hasattr(archivo, "seek"):
 			archivo.seek(0)
-	if formato not in FORMATOS_IMAGEN_EVIDENCIA:
-		raise ValidationError("Solo se aceptan capturas en PNG, JPG o WebP.")
+	extension = archivo.name.rsplit(".", 1)[-1].lower()
+	if FORMATOS_IMAGEN_EVIDENCIA.get(extension) != formato:
+		raise ValidationError("La extensión no coincide con el formato de la imagen.")
 
 
 class Servicio(models.Model):
@@ -138,7 +144,7 @@ class Periodo(models.Model):
 	def fechas_no_computables(self):
 		if self.pk is None:
 			return frozenset()
-		return frozenset(self.dias_no_computables.values_list("fecha", flat=True))
+		return frozenset(dia.fecha for dia in self.dias_no_computables.all())
 
 	def contar_dias_laborales(self, desde, hasta):
 		return contar_dias_laborales(desde, hasta, self.fechas_no_computables)
@@ -254,13 +260,22 @@ class Meta(models.Model):
 			return queryset.filter(**{f"{campo}__cargo": self.cargo})
 		return queryset.none()
 
-	def compromisos_del_periodo(self):
+	@staticmethod
+	def compromisos_computables(periodo):
 		compromisos = Compromiso.objects.filter(
-			activo=True, fecha_comprometida__gte=self.periodo.fecha_inicio, fecha_comprometida__lte=self.periodo.fecha_termino,
+			activo=True, fecha_comprometida__range=(periodo.fecha_inicio, periodo.fecha_termino),
 		)
 		# Las solicitudes cuyo responsable es el delegado no entran a la tasa del tubo.
-		compromisos = compromisos.exclude(responsable__cargo__nombre__iexact="Delegado")
-		return self._filtrar_responsable(compromisos, "responsable")
+		return compromisos.exclude(responsable__cargo__nombre__iexact="Delegado")
+
+	def compromisos_del_periodo(self):
+		return self._filtrar_responsable(self.compromisos_computables(self.periodo), "responsable")
+
+	@staticmethod
+	def tasa_tubo(total, realizados):
+		if not total:
+			return Decimal(0)
+		return (Decimal(realizados * 100) / total).quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
 
 	@property
 	def avance_aprobado(self):
@@ -268,10 +283,7 @@ class Meta(models.Model):
 		if self.item.tipo_medicion == "tasa_tubo":
 			compromisos = self.compromisos_del_periodo()
 			conteos = compromisos.aggregate(total=Count("pk"), realizados=Count("pk", filter=Q(estado="realizado")))
-			if not conteos["total"]:
-				return Decimal(0)
-			tasa = Decimal(conteos["realizados"] * 100) / conteos["total"]
-			return tasa.quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
+			return self.tasa_tubo(conteos["total"], conteos["realizados"])
 		actividades = Actividad.objects.puntuables().filter(periodo=self.periodo, item=self.item)
 		return self._filtrar_responsable(actividades, "funcionario").count()
 
@@ -634,9 +646,10 @@ class SubtipoAtencion(models.Model):
 
 
 def _subtipo_corresponde(tipo_codigo, sub_codigo):
-	subtipo = SubtipoAtencion.objects.filter(codigo=sub_codigo).select_related("tipo").first()
-	if subtipo is not None:
-		return subtipo.tipo.codigo == tipo_codigo and subtipo.activo and subtipo.tipo.activo
+	from .catalogos import subtipos_activos, tipos_activos
+
+	if tipos_activos().exists():
+		return subtipos_activos().filter(tipo__codigo=tipo_codigo, codigo=sub_codigo).exists()
 	return sub_codigo in SUBATENCIONES_POR_TIPO.get(tipo_codigo, ())
 
 
@@ -702,14 +715,14 @@ class Caso(models.Model):
 		return dict(TIPOS_ATENCION_SOCIAL).get(self.tipo_atencion, self.tipo_atencion)
 
 	def get_sub_atencion_display(self):
-		subtipo = SubtipoAtencion.objects.filter(codigo=self.sub_atencion).first()
+		subtipo = SubtipoAtencion.objects.filter(tipo__codigo=self.tipo_atencion, codigo=self.sub_atencion).first()
 		if subtipo is not None:
 			return subtipo.nombre
 		return dict(SUBATENCIONES_SOCIALES).get(self.sub_atencion, self.sub_atencion)
 
 	@property
 	def forma(self):
-		subtipo = SubtipoAtencion.objects.filter(codigo=self.sub_atencion).first()
+		subtipo = SubtipoAtencion.objects.filter(tipo__codigo=self.tipo_atencion, codigo=self.sub_atencion).first()
 		if subtipo is not None and subtipo.forma:
 			return subtipo.forma
 		return FORMA_POR_SUBATENCION.get(self.sub_atencion, "")
@@ -856,12 +869,17 @@ class Evidencia(models.Model):
 	estado = models.CharField(max_length=20, choices=ESTADOS, default="pendiente")
 	observacion = models.TextField("motivo del rechazo", blank=True)
 	cargada_en = models.DateTimeField(auto_now_add=True)
+	clave_carga = models.UUIDField(null=True, blank=True, editable=False)
+	huella_carga = models.CharField(max_length=64, null=True, blank=True, editable=False)
 
 	class Meta:
 		verbose_name = "evidencia"
 		verbose_name_plural = "evidencias"
 		ordering = ["-cargada_en"]
 		permissions = [("aprobar_evidencia", "Puede aprobar o rechazar evidencias")]
+		constraints = [
+			models.UniqueConstraint(fields=["actividad", "autor", "clave_carga"], name="evidencia_carga_unica"),
+		]
 
 	def clean(self):
 		errores = {}
@@ -1057,10 +1075,12 @@ class Compromiso(models.Model):
 			super().save(update_fields=["codigo"])
 		if not self.pk or not self.solicitante:
 			return
-		Actividad.objects.filter(compromiso_id=self.pk).exclude(
+		Actividad.objects.filter(compromiso_id=self.pk, funcionario__delegacion_id=self.delegacion_id).exclude(
 			estado__in=("validada", "anulada"),
 		).exclude(solicitante=self.solicitante).update(solicitante=self.solicitante)
-		Caso.objects.filter(gestiones__actividad__compromiso_id=self.pk).exclude(solicitante=self.solicitante).update(solicitante=self.solicitante)
+		Caso.objects.filter(delegacion_id=self.delegacion_id, gestiones__actividad__compromiso_id=self.pk).exclude(
+			solicitante=self.solicitante,
+		).update(solicitante=self.solicitante)
 		from .personas import recordar_persona
 
 		recordar_persona(self.delegacion, self.solicitante, self.rut, self.telefono)

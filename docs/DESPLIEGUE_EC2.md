@@ -450,3 +450,63 @@ git rev-parse HEAD
 ```
 
 Si se preparó otro entorno virtual, restaurar el anterior antes del `check` según la sección 7. Si TI requiere un rollback de esquema, ensayar `.venv/bin/python manage.py migrate servicios 0014` bajo el código candidato y con la aplicación detenida. Comparar antes `migrate servicios 0014 --plan`. El reverso elimina la tabla adicional de versiones y la columna nueva de titulares de casos, así que se requiere el respaldo verificado de la candidata. Si el origen tiene otras migraciones pendientes, recuperar según la sección 7 y reconciliar escrituras sobre una base aparte.
+
+## 10. Etapa 8A.2 · API móvil de compromisos
+
+La candidata incorpora siete operaciones del Tubo sobre los modelos y tablas actuales. El cambio carece de migraciones y usa las versiones de dependencias de la rama base. Antes de aprobar una ventana de instalación, ensayar la [batería en MariaDB de laboratorio](PRUEBAS_API_MOVIL.md) con datos sintéticos, fijar la revisión autorizada y preparar y verificar el respaldo según la sección 2.
+
+Después de activar la candidata mediante el procedimiento de esta guía, comprobar `/api/esquema/`, Swagger y el paso de `Authorization` e `If-Match` por el proxy. Con cuentas y datos sintéticos en una copia de ensayo, verificar el aislamiento por delegación, el historial, la reasignación y la respuesta `409` con un `ETag` anterior. El [contrato de la API](API_MOVIL.md) documenta las rutas y perfiles.
+
+### Rollback de 8A.2
+
+Pausar las escrituras de clientes móviles y conservar un respaldo verificable de la candidata para conciliación. Con la aplicación detenida, restaurar el commit exacto instalado antes de 8A.2 y aplicar las comprobaciones de la sección 7. La reversión de esta etapa requiere cambiar el código. Los datos, compromisos, eventos y auditorías registrados durante la ventana se conservan en las tablas existentes. Si hay que corregir escrituras, reconciliarlas en una copia antes de decidir una restauración de datos.
+
+```bash
+cd /var/www/negocio
+test -n "$SGR_ANTERIOR" &&
+sudo systemctl stop laserena &&
+git switch --detach "$SGR_ANTERIOR" &&
+test "$(git rev-parse HEAD)" = "$SGR_ANTERIOR" &&
+.venv/bin/python manage.py check &&
+.venv/bin/python manage.py collectstatic --noinput &&
+sudo nginx -t &&
+sudo systemctl start laserena &&
+sudo systemctl reload nginx &&
+sudo systemctl is-active laserena nginx
+```
+
+Comprobar el portal del Tubo, el historial y el acceso HTTPS al terminar el rollback. En Git, la reversión de la candidata puede prepararse con `git revert <SHA_8A2>` sobre la rama de desarrollo para revisión.
+
+## 11. Etapa 8A.3 · Evidencias privadas
+
+Antes de aprobar una ventana, ensayar la [batería en MariaDB descartable](PRUEBAS_API_MOVIL.md#etapa-8a3--evidencias-privadas). Fijar el commit de la candidata y conservar un respaldo verificable de base y archivos privados. La migración `servicios.0017_evidencia_idempotencia` agrega dos columnas anulables y una restricción compuesta. Aplicarla con `manage.py migrate --noinput` y verificar `manage.py migrate --check` antes de iniciar Gunicorn. Las evidencias existentes conservan su nombre, archivo y estado.
+
+Con `MEDIA_X_ACCEL=false`, Gunicorn transmite mediante `FileResponse`. Con `MEDIA_X_ACCEL=true`, la ubicación `/media-protegida/` de Nginx debe ser `internal`, excluir enlaces simbólicos y apuntar al mismo directorio de archivos que `MEDIA_ROOT`. El bloque de ejemplo conserva `Cache-Control: private, no-store` y `X-Content-Type-Options: nosniff`. Ejecutar `sudo nginx -t` antes de recargar. Probar ambas modalidades en copias de ensayo, incluida la descarga JWT correcta, la denegación anónima y el acceso directo denegado al alias. Gunicorn necesita leer y escribir en el almacenamiento y Nginx solo necesita lectura si se activa la descarga delegada. Mantener el árbol privado fuera de ubicaciones públicas y restringir sus permisos a los procesos autorizados.
+
+### Rollback de 8A.3
+
+Pausar las cargas y conservar respaldo de la candidata. Seguir la sección 7 para detener Gunicorn y restaurar el commit y configuración Nginx anteriores. El esquema ampliado puede conservarse para un rollback de código porque las columnas de idempotencia admiten nulos. El cliente móvil debe detener el envío hasta recuperar el endpoint.
+
+Si se requiere revertir el esquema, hacerlo bajo el código candidato, con el servicio detenido y previa revisión de `manage.py migrate servicios 0016 --plan`. Ejecutar `manage.py migrate servicios 0016` después de ensayar el reverso en una copia. Se pierden las claves de reintento y sus huellas. Las filas de evidencias, validaciones, eventos de auditoría y archivos permanecen. Conciliar los intentos móviles pendientes antes de volver a habilitar cargas.
+
+Los fallos controlados de escritura o de base limpian el archivo recién creado y revierten los datos. Una caída abrupta del proceso o una falla del propio almacenamiento al borrar exige conciliación entre los archivos del árbol privado y las evidencias registradas. Investigar la diferencia con un respaldo, sin borrar archivos por nombre o fecha.
+
+## 12. Etapa 8A.4 · Consultas de indicadores
+
+El cambio usa el esquema instalado en 8A.3 y carece de nuevas migraciones. Antes de autorizar una ventana, ensayar la batería de indicadores en MariaDB descartable, ejecutar `check`, `migrate --check` y la validación de OpenAPI. En ensayo, comparar una ficha y su delegación contra el panel y un informe del mismo período. Verificar con JWT el aislamiento entre delegaciones y el encabezado `Cache-Control: private, no-store`. Confirmar que el proxy respete ese encabezado y las restricciones de la ruta.
+
+Para rollback, usar el procedimiento de código de la sección 7 con el SHA exacto previo a 8A.4 y comprobar el panel, informes y operaciones de 8A.3. Esta etapa no requiere reversión de esquema. Mantener publicada para los clientes móviles la disponibilidad de las rutas correspondiente a la revisión instalada.
+
+## 13. Etapa 8A.5 · Catálogos y aprobaciones
+
+La etapa usa las tablas existentes. Descargar únicamente la revisión aprobada y ejecutar las comprobaciones de la sección anterior. Ensayar en MariaDB descartable el vínculo entre catálogos y formularios, las bandejas por rol y los controles de calendario con datos sintéticos. En una copia operativa, verificar que el proxy entregue los encabezados de no almacenamiento y que los POST existentes sigan aplicando sus transacciones y controles.
+
+Para rollback, restaurar el SHA previo de 8A.4 mediante el procedimiento de la sección 7. La etapa carece de migraciones y el rollback de código conserva las revisiones, auditorías y registros existentes. Durante el rollback, usar para los clientes el inventario de rutas de la revisión que quedó instalada.
+
+## Ensayo de la candidata REST y rollback
+
+En Linux aislado, prepara una MariaDB descartable y concede acceso a la cuenta de pruebas solo en la base de ensayo y su base `test_`. Ejecuta `migrate`, revierte `servicios` a `0016`, reaplica `0017` y ejecuta pruebas dirigidas y regresión completa con `DB_ENGINE=mysql`. Registra especialmente la prueba de bloqueo de filas.
+
+Con Gunicorn y Nginx de laboratorio ejecuta `nginx -t`, verifica estáticos, Swagger y ReDoc, y repite descargas autorizadas con `MEDIA_X_ACCEL=false` y `true`. Observa que el proxy entregue los bytes y que el acceso anónimo, cruzado o directo al alias interno quede denegado. Comprueba permisos, enlaces, TLS y rechazo por tamaño. Usa `check --deploy` con secretos sintéticos separados. Los resultados locales solo prueban FileResponse y el encabezado de entrega delegada.
+
+El rollback restaura el SHA de 8A.5 `86e69fa3d744593bbd1c102d6ff1713b94e75a3d` con el procedimiento habitual. Esta candidata carece de cambios de esquema. Conserva la migración `0017` y sus claves de idempotencia. Coordina clientes y renovación de credenciales si hubo un cambio de clave de firma durante el ensayo.

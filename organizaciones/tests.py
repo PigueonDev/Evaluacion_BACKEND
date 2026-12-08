@@ -95,8 +95,8 @@ class ImportarJjvvTest(TestCase):
 		with tempfile.TemporaryDirectory() as carpeta:
 			ruta = Path(carpeta) / "base-datos-jjvv-sin-verificar.xlsx"
 			libro.save(ruta)
-			call_command("importar_jjvv", str(ruta), stdout=open("/dev/null", "w"))
-			call_command("importar_jjvv", str(ruta), stdout=open("/dev/null", "w"))
+			call_command("importar_jjvv", str(ruta), stdout=StringIO())
+			call_command("importar_jjvv", str(ruta), stdout=StringIO())
 		self.assertEqual(OrganizacionComunitaria.objects.count(), 2)
 		faro = OrganizacionComunitaria.objects.get(nombre="JUNTA DE VECINOS EL FARO")
 		self.assertEqual(faro.tipo, "junta_vecinos")
