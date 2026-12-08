@@ -63,7 +63,7 @@ jobs:
               info = plistlib.load(f)
           assert not info.get("SGRBaseURL"), "La compilación de CI debe carecer de URL"
           assert "NSAppTransportSecurity" not in info, "Se detectó una excepción a ATS"
-          assert all(key not in info for key in ("NSCameraUsageDescription", "NSPhotoLibraryUsageDescription"))
+          assert info.get("NSCameraUsageDescription") and "NSPhotoLibraryUsageDescription" not in info
           assert not any(p.name == ".env" or p.suffix in {".p12", ".pem", ".key"} for p in app.rglob("*"))
           assert b"--demo" not in (app / info["CFBundleExecutable"]).read_bytes(), "Modo sintético presente en producción"
           print("Configuración y contenido del paquete de simulador comprobados")

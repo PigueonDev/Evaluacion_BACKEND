@@ -10,7 +10,7 @@ protocol MobileRepository {
     func notices(next: String?) async throws -> Page<Notice>
 }
 
-actor SessionRepository: MobileRepository {
+actor SessionRepository: MobileRepository, OperationsRepository {
     private let api: APIClient
     private let store: any CredentialStore
     private var tokens: Tokens?
@@ -102,11 +102,19 @@ actor SessionRepository: MobileRepository {
         return try await authorized(path, query: query).decode(Dashboard.self)
     }
 
-    private func authorized(_ path: String, query: [URLQueryItem] = []) async throws -> HTTPResponse {
+    func operate(_ path: String, method: HTTPMethod, query: [URLQueryItem], body: Data?,
+                 contentType: String, accept: String, etag: String?, key: UUID?) async throws -> HTTPResponse {
+        try await authorized(path, method: method, query: query, body: body,
+                             contentType: contentType, accept: accept, etag: etag, key: key)
+    }
+
+    private func authorized(_ path: String, method: HTTPMethod = .get, query: [URLQueryItem] = [],
+                            body: Data? = nil, contentType: String = "application/json",
+                            accept: String = "application/json", etag: String? = nil, key: UUID? = nil) async throws -> HTTPResponse {
         guard let original = tokens else { throw APIError.expired }
         let started = generation
         do {
-            let response = try await api.send(path, query: query, token: original.access)
+            let response = try await api.send(path, method: method, query: query, token: original.access, body: body, contentType: contentType, accept: accept, ifMatch: etag, idempotencyKey: key)
             try requireGeneration(started)
             return response
         } catch APIError.expired {
@@ -114,7 +122,7 @@ actor SessionRepository: MobileRepository {
             let fresh = try await renew(rejected: original, generation: started)
             try requireGeneration(started)
             do {
-                let response = try await api.send(path, query: query, token: fresh.access)
+                let response = try await api.send(path, method: method, query: query, token: fresh.access, body: body, contentType: contentType, accept: accept, ifMatch: etag, idempotencyKey: key)
                 try requireGeneration(started)
                 return response
             } catch APIError.expired {

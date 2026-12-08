@@ -22,11 +22,20 @@ struct RootView: View {
                         .tabItem { Label("Panel", systemImage: "chart.bar.xaxis") }
                     NavigationStack { NoticesView(model: model) }
                         .tabItem { Label("Avisos", systemImage: "bell") }
-                    NavigationStack { ModulesView() }
-                        .tabItem { Label("Módulos", systemImage: "square.grid.2x2") }
+                    if let api = model.operations, let caps = profile.capacidades {
+                        if caps.leer_tubo {
+                            NavigationStack { CommitmentsView(model: model, api: api, profile: profile, capabilities: caps) }
+                                .tabItem { Label("Tubo", systemImage: "tray") }
+                        }
+                        if caps.leer_actividades {
+                            NavigationStack { WorkList(model: model, api: api, profile: profile, capabilities: caps) }
+                                .tabItem { Label("Actividades", systemImage: "checklist") }
+                        }
+                    }
                     NavigationStack { ProfileView(model: model, profile: profile) }
                         .tabItem { Label("Perfil", systemImage: "person.crop.circle") }
                 }
+                .id(model.sessionIdentity)
             } else {
                 NavigationStack {
                     Form {
@@ -122,6 +131,9 @@ struct DashboardView: View {
                 ErrorLabel(message: error)
                 Button("Reintentar") { Task { await model.loadDashboard(period: model.selectedPeriod) } }
             }
+            if let api = model.operations, let caps = model.profile?.capacidades {
+                OperationalHome(model: model, api: api, capabilities: caps)
+            }
             if let dashboard = model.dashboard { summary(dashboard) }
             if let personal = model.personal { summary(personal) }
             if let error = model.personalError {
@@ -214,18 +226,5 @@ struct ProfileView: View {
                 .accessibilityIdentifier("profile.logout")
         }
         .navigationTitle("Perfil")
-    }
-}
-
-struct ModulesView: View {
-    var body: some View {
-        List {
-            Section("Próximas etapas") {
-                ForEach(["Metas", "Actividades", "Compromisos", "Evidencias", "Aprobaciones", "Catálogos"], id: \.self) { name in
-                    LabeledContent(name, value: "Pendiente")
-                }
-            }
-        }
-        .navigationTitle("Módulos")
     }
 }

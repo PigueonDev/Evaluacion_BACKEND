@@ -29,6 +29,9 @@ struct Profile: Decodable, Sendable {
     let delegacion: String?
     let cargo: String?
     let ve_datos_sensibles: Bool
+    private(set) var capacidades: MobileCapabilities?
+    private(set) var funcionario_id: Int?
+    private(set) var delegacion_id: Int?
 
     // The API resolves permissions. Profile labels alone grant no action.
     var displayName: String { nombre.isEmpty ? usuario : nombre }

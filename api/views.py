@@ -23,13 +23,18 @@ from laserena.permisos import (
     PermisoTarea,
     es_administrador,
     grupo_usuario,
+    es_supervisor,
+    perfil_delegado,
+    permiso_operativo,
+    tiene_ambito_operativo,
     perfil_de_ambito,
     perfil_funcionario,
 )
 from oficina.models import Carta
 from oficina.views import _cartas_visibles
+from servicios.bandejas import puede_revisar
 from servicios.models import Actividad, TareaPreparatoria
-from servicios.transacciones import anular_actividad, marcar_tarea, revisar_actividad
+from servicios.transacciones import anular_actividad, marcar_tarea, puede_publicar_tubo, revisar_actividad
 from servicios.views import _actividades_ambito
 
 from .errores import cuerpo_error
@@ -37,6 +42,8 @@ from .exportar import TIPO_EXCEL, TIPO_PDF, exportar
 from .paginacion import Paginacion
 from .serializers import (
     ActividadAdminSerializer,
+    ActividadAdminDetalleSerializer,
+    ActividadDetalleSerializer,
     ActividadEdicionSerializer,
     ActividadEntradaSerializer,
     ActividadUsuarioSerializer,
@@ -173,8 +180,31 @@ class RevocarTokenView(_ConLimiteDeIntentos, TokenBlacklistView):
 @permission_classes([EsPersonalSGR])
 def perfil_actual(request):
     perfil = perfil_funcionario(request.user)
-    es_admin = es_administrador(request.user)
+    usuario = request.user
+    es_admin = es_administrador(usuario)
+    ambito = tiene_ambito_operativo(usuario)
+    acceso = {codigo: ambito and permiso_operativo(usuario, f"servicios.{codigo}") for codigo in (
+        "view_compromiso", "change_compromiso", "view_actividad", "add_actividad",
+        "change_actividad", "change_tareapreparatoria", "view_evidencia", "add_evidencia",
+    )}
     return Response({
+        "funcionario_id": perfil.pk if perfil and perfil.activo else None,
+        "delegacion_id": perfil.delegacion_id if perfil and perfil.activo else None,
+        "capacidades": {
+            "leer_tubo": acceso["view_compromiso"],
+            "publicar_tubo": puede_publicar_tubo(usuario),
+            "filtrar_responsable": acceso["view_compromiso"] and (es_admin or es_supervisor(usuario)),
+            "editar_tubo": acceso["change_compromiso"],
+            "reasignar_tubo": bool(perfil_delegado(usuario)),
+            "leer_actividades": acceso["view_actividad"],
+            "registrar_actividades": acceso["add_actividad"],
+            "editar_actividades": acceso["change_actividad"],
+            "marcar_tareas": acceso["change_tareapreparatoria"],
+            "leer_evidencias": acceso["view_evidencia"],
+            "cargar_evidencias": acceso["add_evidencia"],
+            "revisar": puede_revisar(usuario, "actividad") or puede_revisar(usuario, "evidencia"),
+            "indicadores_colectivos": ambito and (es_admin or es_supervisor(usuario)),
+        },
         "usuario": request.user.get_username(),
         "nombre": perfil.nombre_completo if perfil else request.user.get_full_name(),
         "perfil": grupo_usuario(request.user),
@@ -406,6 +436,9 @@ EJEMPLO_ACTIVIDAD = {
 
 
 def _filtrar_actividades(request, actividades):
+    if request.query_params.get("propias") == "true":
+        perfil = perfil_funcionario(request.user)
+        actividades = actividades.filter(funcionario_id=perfil.pk) if perfil else actividades.none()
     estado = parametro_permitido(request, "estado", dict(Actividad.ESTADOS))
     if estado:
         actividades = actividades.filter(estado=estado)
@@ -433,6 +466,7 @@ def _actividad_propia(request, actividad):
 SOLO_PROPIAS = Response(cuerpo_error(403, "Solo puedes modificar tus propias actividades."), status=status.HTTP_403_FORBIDDEN)
 
 PARAMETROS_ACTIVIDADES = [
+    OpenApiParameter("propias", OpenApiTypes.BOOL, description="Con true, solo actividades de la ficha autenticada."),
     OpenApiParameter("q", OpenApiTypes.STR, description="Busca por actividad, funcionario, ítem o código verificador."),
     OpenApiParameter("estado", OpenApiTypes.STR, enum=[c for c, _ in Actividad.ESTADOS]),
 ]
@@ -471,7 +505,7 @@ def actividades_lista(request):
     return Response(_serializer_actividad(request)(Actividad.objects.get(pk=actividad.pk)).data, status=status.HTTP_201_CREATED)
 
 
-@extend_schema(methods=["GET"], tags=["Actividades"], summary="Detalle de una actividad", responses={200: _segun_perfil("ActividadSegunPerfil", ActividadAdminSerializer, ActividadUsuarioSerializer), **ERRORES_DETALLE})
+@extend_schema(methods=["GET"], tags=["Actividades"], summary="Detalle de una actividad", responses={200: _segun_perfil("ActividadDetalleSegunPerfil", ActividadAdminDetalleSerializer, ActividadDetalleSerializer), **ERRORES_DETALLE})
 @extend_schema(
     methods=["PUT"], tags=["Actividades"], summary="Modificar actividad",
     description="Solo mientras está pendiente de aprobación y su semana laboral sigue abierta. El Administrativo modifica únicamente las suyas.",
@@ -489,7 +523,8 @@ def actividad_detalle(request, pk):
     salida = _serializer_actividad(request)
 
     if request.method == "GET":
-        return Response(salida(actividad).data)
+        detalle = ActividadAdminDetalleSerializer if es_administrador(request.user) else ActividadDetalleSerializer
+        return Response(detalle(actividad).data, headers={"Cache-Control": "private, no-store"})
     if not _actividad_propia(request, actividad):
         return SOLO_PROPIAS
     if actividad.periodo.estado != "abierto":

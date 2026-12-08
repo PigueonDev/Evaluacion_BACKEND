@@ -1,19 +1,22 @@
 import Foundation
 
 enum APIError: Error, Equatable, LocalizedError {
-    case configuration, unsafeURL, invalidRequest, credentials, expired, denied, missing, conflict
+    case configuration, unsafeURL, invalidRequest, fieldValidation([String]), credentials, expired, denied, missing, conflict
     case tooLarge, unsupported, limited(String?), offline, temporary, unexpected, invalidResponse
+    case cameraUnavailable, cameraDenied
 
     var errorDescription: String? {
         switch self {
         case .configuration: return "Configura la URL HTTPS del entorno seleccionado."
-        case .invalidRequest: return "El servidor rechazó la solicitud."
+        case .invalidRequest, .fieldValidation: return "El servidor rechazó la solicitud. Revisa los campos y las reglas del registro."
         case .unsafeURL: return "La dirección no pertenece al servidor autorizado."
         case .credentials: return "Revisa tu usuario y contraseña."
         case .expired: return "Tu sesión expiró. Inicia sesión nuevamente."
         case .denied: return "Tu perfil no tiene acceso a este recurso."
         case .missing: return "El recurso no está disponible."
         case .conflict: return "El registro cambió. Actualiza antes de volver a intentar."
+        case .cameraUnavailable: return "La cámara no está disponible. Puedes elegir una foto de la galería."
+        case .cameraDenied: return "El permiso de cámara está desactivado. Puedes habilitarlo en Ajustes o usar la galería."
         case .tooLarge: return "El archivo supera el tamaño permitido."
         case .unsupported: return "Formato de contenido incompatible."
         case .limited: return "Demasiadas solicitudes. Espera antes de volver a intentar."
@@ -139,11 +142,14 @@ struct APIClient {
             switch http.statusCode {
             case 200..<300: return HTTPResponse(data: bytes, metadata: http)
             case 300..<400: throw APIError.unsafeURL
-            case 400: throw APIError.invalidRequest
+            case 400:
+                if let fields = try? JSONDecoder().decode(ValidationEnvelope.self, from: bytes).error.detalle,
+                   !fields.isEmpty { throw APIError.fieldValidation(Array(fields.keys).sorted()) }
+                throw APIError.invalidRequest
             case 401: throw APIError.expired
             case 403: throw APIError.denied
             case 404: throw APIError.missing
-            case 409: throw APIError.conflict
+            case 409, 412: throw APIError.conflict
             case 413: throw APIError.tooLarge
             case 415: throw APIError.unsupported
             case 429: throw APIError.limited(http.value(forHTTPHeaderField: "Retry-After"))
@@ -158,4 +164,18 @@ struct APIClient {
             }
         }
     }
+}
+
+
+private struct ValidationEnvelope: Decodable {
+    struct Detail: Decodable {
+        let detalle: [String: Field]
+    }
+
+    // Read field names and discard values before presenting errors to the user.
+    struct Field: Decodable {
+        init(from decoder: Decoder) throws {}
+    }
+
+    let error: Detail
 }

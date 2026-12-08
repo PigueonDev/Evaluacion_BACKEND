@@ -41,6 +41,11 @@ paths:
           type: integer
         description: Número de página (20 registros por página).
       - in: query
+        name: propias
+        schema:
+          type: boolean
+        description: Con true, solo actividades de la ficha autenticada.
+      - in: query
         name: q
         schema:
           type: string
@@ -214,7 +219,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ActividadSegunPerfil'
+                $ref: '#/components/schemas/ActividadDetalleSegunPerfil'
           description: ''
         '401':
           content:
@@ -845,6 +850,11 @@ paths:
           - pdf
         description: excel (.xlsx) o pdf.
         required: true
+      - in: query
+        name: propias
+        schema:
+          type: boolean
+        description: Con true, solo actividades de la ficha autenticada.
       - in: query
         name: q
         schema:
@@ -2794,15 +2804,55 @@ paths:
       summary: Listar compromisos activos
       parameters:
       - in: query
+        name: desde
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: estado
+        schema:
+          enum:
+          - ingresado
+          - pendiente
+          - proceso
+          - realizado
+          type: string
+          minLength: 1
+        description: |-
+          * `ingresado` - Ingresado
+          * `pendiente` - Pendiente
+          * `proceso` - En proceso
+          * `realizado` - Realizado
+      - in: query
+        name: hasta
+        schema:
+          type: string
+          format: date
+      - in: query
         name: pagina
         schema:
           type: integer
         description: Número de página (20 registros por página).
       - in: query
+        name: q
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 160
+      - in: query
+        name: responsable
+        schema:
+          type: integer
+          minimum: 1
+      - in: query
         name: tamano
         schema:
           type: integer
         description: Registros por página, máximo 100.
+      - in: query
+        name: vencidos
+        schema:
+          type: boolean
       tags:
       - Compromisos
       security:
@@ -2814,6 +2864,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginaCompromisos'
           description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                Validación:
+                  value:
+                    error:
+                      codigo: 400
+                      tipo: solicitud_invalida
+                      mensaje: Los datos enviados no son válidos. Revisa el detalle
+                        de cada campo.
+                      detalle:
+                        remitente:
+                        - Este campo es requerido.
+          description: 'Datos inválidos: el detalle indica el error de cada campo.'
         '401':
           content:
             application/json:
@@ -5466,6 +5533,165 @@ components:
       - tareas
       - tareas_completas
       - telefono
+    ActividadAdminDetalle:
+      type: object
+      description: 'Perfil Administrador: agrega el contacto y el teléfono personal
+        de la persona atendida.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        codigo_verificador:
+          type: string
+          readOnly: true
+          nullable: true
+          title: Código verificador
+        codigo_evidencia:
+          type: string
+          format: uuid
+          readOnly: true
+          title: Código de evidencia
+        funcionario:
+          type: integer
+          readOnly: true
+        funcionario_nombre:
+          type: string
+          readOnly: true
+        delegacion:
+          type: string
+          readOnly: true
+        periodo:
+          type: integer
+          readOnly: true
+          title: Período
+        periodo_nombre:
+          type: string
+          readOnly: true
+        item:
+          type: integer
+          readOnly: true
+          title: Ítem de medición
+        item_nombre:
+          type: string
+          readOnly: true
+        servicio:
+          type: integer
+          readOnly: true
+          nullable: true
+        compromiso:
+          type: integer
+          readOnly: true
+          nullable: true
+        solicitante:
+          type: string
+          readOnly: true
+          description: Nombre de quien solicita. Si hay un ingreso al tubo, es el
+            mismo nombre.
+        fecha:
+          type: string
+          format: date
+          readOnly: true
+          title: Fecha de ejecución
+        descripcion:
+          type: string
+          readOnly: true
+          title: Descripción
+        accion:
+          type: string
+          readOnly: true
+          title: Acción
+        contacto:
+          type: string
+          readOnly: true
+        telefono:
+          type: string
+          readOnly: true
+          title: Teléfono
+        derivado_a:
+          type: integer
+          readOnly: true
+          nullable: true
+        derivado_a_nombre:
+          type: string
+          readOnly: true
+        estado:
+          allOf:
+          - $ref: '#/components/schemas/EstadoActividadEnum'
+          readOnly: true
+        estado_texto:
+          type: string
+          readOnly: true
+        tareas:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tarea'
+          readOnly: true
+        tareas_completas:
+          type: boolean
+          readOnly: true
+        revisada_por:
+          type: string
+          readOnly: true
+        revisada_en:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Revisada el
+        observacion_revision:
+          type: string
+          readOnly: true
+          title: Observación de la revisión
+        creada_en:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Registrada el
+        aprobada_en:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        motivo_ingreso_tardio:
+          type: string
+          readOnly: true
+        motivos_sin_puntaje:
+          type: array
+          items:
+            type: string
+          readOnly: true
+      required:
+      - accion
+      - aprobada_en
+      - codigo_evidencia
+      - codigo_verificador
+      - compromiso
+      - contacto
+      - creada_en
+      - delegacion
+      - derivado_a
+      - derivado_a_nombre
+      - descripcion
+      - estado
+      - estado_texto
+      - fecha
+      - funcionario
+      - funcionario_nombre
+      - id
+      - item
+      - item_nombre
+      - motivo_ingreso_tardio
+      - motivos_sin_puntaje
+      - observacion_revision
+      - periodo
+      - periodo_nombre
+      - revisada_en
+      - revisada_por
+      - servicio
+      - solicitante
+      - tareas
+      - tareas_completas
+      - telefono
     ActividadBandeja:
       type: object
       properties:
@@ -5514,6 +5740,160 @@ components:
       - situacion
       - url_detalle
       - url_revision
+    ActividadDetalle:
+      type: object
+      description: 'Perfil Usuario: datos operacionales de la actividad, sin el contacto
+        ni el teléfono de la persona atendida.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        codigo_verificador:
+          type: string
+          readOnly: true
+          nullable: true
+          title: Código verificador
+        codigo_evidencia:
+          type: string
+          format: uuid
+          readOnly: true
+          title: Código de evidencia
+        funcionario:
+          type: integer
+          readOnly: true
+        funcionario_nombre:
+          type: string
+          readOnly: true
+        delegacion:
+          type: string
+          readOnly: true
+        periodo:
+          type: integer
+          readOnly: true
+          title: Período
+        periodo_nombre:
+          type: string
+          readOnly: true
+        item:
+          type: integer
+          readOnly: true
+          title: Ítem de medición
+        item_nombre:
+          type: string
+          readOnly: true
+        servicio:
+          type: integer
+          readOnly: true
+          nullable: true
+        compromiso:
+          type: integer
+          readOnly: true
+          nullable: true
+        solicitante:
+          type: string
+          readOnly: true
+          description: Nombre de quien solicita. Si hay un ingreso al tubo, es el
+            mismo nombre.
+        fecha:
+          type: string
+          format: date
+          readOnly: true
+          title: Fecha de ejecución
+        descripcion:
+          type: string
+          readOnly: true
+          title: Descripción
+        accion:
+          type: string
+          readOnly: true
+          title: Acción
+        derivado_a:
+          type: integer
+          readOnly: true
+          nullable: true
+        derivado_a_nombre:
+          type: string
+          readOnly: true
+        estado:
+          allOf:
+          - $ref: '#/components/schemas/EstadoActividadEnum'
+          readOnly: true
+        estado_texto:
+          type: string
+          readOnly: true
+        tareas:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tarea'
+          readOnly: true
+        tareas_completas:
+          type: boolean
+          readOnly: true
+        revisada_por:
+          type: string
+          readOnly: true
+        revisada_en:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Revisada el
+        observacion_revision:
+          type: string
+          readOnly: true
+          title: Observación de la revisión
+        creada_en:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Registrada el
+        aprobada_en:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        motivo_ingreso_tardio:
+          type: string
+          readOnly: true
+        motivos_sin_puntaje:
+          type: array
+          items:
+            type: string
+          readOnly: true
+      required:
+      - accion
+      - aprobada_en
+      - codigo_evidencia
+      - codigo_verificador
+      - compromiso
+      - creada_en
+      - delegacion
+      - derivado_a
+      - derivado_a_nombre
+      - descripcion
+      - estado
+      - estado_texto
+      - fecha
+      - funcionario
+      - funcionario_nombre
+      - id
+      - item
+      - item_nombre
+      - motivo_ingreso_tardio
+      - motivos_sin_puntaje
+      - observacion_revision
+      - periodo
+      - periodo_nombre
+      - revisada_en
+      - revisada_por
+      - servicio
+      - solicitante
+      - tareas
+      - tareas_completas
+    ActividadDetalleSegunPerfil:
+      oneOf:
+      - $ref: '#/components/schemas/ActividadAdminDetalle'
+      - $ref: '#/components/schemas/ActividadDetalle'
     ActividadEdicionRequest:
       type: object
       description: Campos que se pueden modificar mientras la actividad está pendiente
@@ -5816,6 +6196,49 @@ components:
       description: |-
         * `municipal` - municipal
         * `delegacion` - delegacion
+    CapacidadesMoviles:
+      type: object
+      properties:
+        leer_tubo:
+          type: boolean
+        publicar_tubo:
+          type: boolean
+        filtrar_responsable:
+          type: boolean
+        editar_tubo:
+          type: boolean
+        reasignar_tubo:
+          type: boolean
+        leer_actividades:
+          type: boolean
+        registrar_actividades:
+          type: boolean
+        editar_actividades:
+          type: boolean
+        marcar_tareas:
+          type: boolean
+        leer_evidencias:
+          type: boolean
+        cargar_evidencias:
+          type: boolean
+        revisar:
+          type: boolean
+        indicadores_colectivos:
+          type: boolean
+      required:
+      - cargar_evidencias
+      - editar_actividades
+      - editar_tubo
+      - filtrar_responsable
+      - indicadores_colectivos
+      - leer_actividades
+      - leer_evidencias
+      - leer_tubo
+      - marcar_tareas
+      - publicar_tubo
+      - reasignar_tubo
+      - registrar_actividades
+      - revisar
     CargaEvidenciaEntradaRequest:
       type: object
       properties:
@@ -6460,6 +6883,16 @@ components:
       - revisables
       - revisadas
       - url
+    DecisionEnum:
+      enum:
+      - aprobar
+      - rechazar
+      - solicitar
+      type: string
+      description: |-
+        * `aprobar` - Aprobar
+        * `rechazar` - Rechazar
+        * `solicitar` - Solicitar antecedentes
     DelegacionCatalogo:
       type: object
       properties:
@@ -7709,10 +8142,21 @@ components:
           nullable: true
         ve_datos_sensibles:
           type: boolean
+        funcionario_id:
+          type: integer
+          nullable: true
+        delegacion_id:
+          type: integer
+          nullable: true
+        capacidades:
+          $ref: '#/components/schemas/CapacidadesMoviles'
       required:
+      - capacidades
       - cargo
       - delegacion
+      - delegacion_id
       - es_administrador
+      - funcionario_id
       - nombre
       - perfil
       - usuario
@@ -7883,29 +8327,11 @@ components:
         * `aprobada` - Aprobada
         * `finalizada` - Finalizada
         * `no_aplica` - No aplica (solo conocimiento)
-    RevisionDecisionEnum:
-      enum:
-      - aprobar
-      - rechazar
-      type: string
-      description: |-
-        * `aprobar` - Aprobar
-        * `rechazar` - Rechazar
-    RevisionEvidenciaEntradaDecisionEnum:
-      enum:
-      - aprobar
-      - rechazar
-      - solicitar
-      type: string
-      description: |-
-        * `aprobar` - Aprobar
-        * `rechazar` - Rechazar
-        * `solicitar` - Solicitar antecedentes
     RevisionEvidenciaEntradaRequest:
       type: object
       properties:
         decision:
-          $ref: '#/components/schemas/RevisionEvidenciaEntradaDecisionEnum'
+          $ref: '#/components/schemas/DecisionEnum'
         motivo:
           type: string
           description: Obligatorio al rechazar o solicitar antecedentes.
@@ -7916,11 +8342,11 @@ components:
       type: object
       properties:
         decision:
-          $ref: '#/components/schemas/RevisionDecisionEnum'
+          $ref: '#/components/schemas/DecisionEnum'
         observacion:
           type: string
           default: ''
-          description: Obligatoria al rechazar.
+          description: Obligatoria al rechazar o solicitar antecedentes.
           maxLength: 500
       required:
       - decision

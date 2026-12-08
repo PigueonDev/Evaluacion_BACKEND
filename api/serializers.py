@@ -93,6 +93,22 @@ class TokenRespuestaSerializer(serializers.Serializer):
     perfil = serializers.CharField(help_text="Perfil SGR de la cuenta: Administrador, Supervisor o Administrativo.")
 
 
+class CapacidadesMovilesSerializer(serializers.Serializer):
+    leer_tubo = serializers.BooleanField()
+    publicar_tubo = serializers.BooleanField()
+    filtrar_responsable = serializers.BooleanField()
+    editar_tubo = serializers.BooleanField()
+    reasignar_tubo = serializers.BooleanField()
+    leer_actividades = serializers.BooleanField()
+    registrar_actividades = serializers.BooleanField()
+    editar_actividades = serializers.BooleanField()
+    marcar_tareas = serializers.BooleanField()
+    leer_evidencias = serializers.BooleanField()
+    cargar_evidencias = serializers.BooleanField()
+    revisar = serializers.BooleanField()
+    indicadores_colectivos = serializers.BooleanField()
+
+
 class PerfilActualSerializer(serializers.Serializer):
     usuario = serializers.CharField()
     nombre = serializers.CharField()
@@ -101,6 +117,9 @@ class PerfilActualSerializer(serializers.Serializer):
     delegacion = serializers.CharField(allow_null=True)
     cargo = serializers.CharField(allow_null=True)
     ve_datos_sensibles = serializers.BooleanField()
+    funcionario_id = serializers.IntegerField(allow_null=True)
+    delegacion_id = serializers.IntegerField(allow_null=True)
+    capacidades = CapacidadesMovilesSerializer()
 
 
 # --- Mantenedor 1: usuarios -------------------------------------------------------------
@@ -310,8 +329,8 @@ class TareaMarcaSerializer(serializers.Serializer):
 
 
 class RevisionSerializer(serializers.Serializer):
-    decision = serializers.ChoiceField(choices=[("aprobar", "Aprobar"), ("rechazar", "Rechazar")])
-    observacion = serializers.CharField(max_length=500, required=False, allow_blank=True, default="", help_text="Obligatoria al rechazar.")
+    decision = serializers.ChoiceField(choices=[("aprobar", "Aprobar"), ("rechazar", "Rechazar"), ("solicitar", "Solicitar antecedentes")])
+    observacion = serializers.CharField(max_length=500, required=False, allow_blank=True, default="", help_text="Obligatoria al rechazar o solicitar antecedentes.")
 
 
 class ActividadUsuarioSerializer(serializers.ModelSerializer):
@@ -345,6 +364,20 @@ class ActividadAdminSerializer(ActividadUsuarioSerializer):
         _posicion = ActividadUsuarioSerializer.Meta.fields.index("accion") + 1
         fields = ActividadUsuarioSerializer.Meta.fields[:_posicion] + ["contacto", "telefono"] + ActividadUsuarioSerializer.Meta.fields[_posicion:]
         read_only_fields = fields
+
+
+class ActividadDetalleSerializer(ActividadUsuarioSerializer):
+    motivos_sin_puntaje = serializers.ListField(child=serializers.CharField(), read_only=True)
+
+    class Meta(ActividadUsuarioSerializer.Meta):
+        fields = [*ActividadUsuarioSerializer.Meta.fields, "motivos_sin_puntaje"]
+
+
+class ActividadAdminDetalleSerializer(ActividadAdminSerializer):
+    motivos_sin_puntaje = serializers.ListField(child=serializers.CharField(), read_only=True)
+
+    class Meta(ActividadAdminSerializer.Meta):
+        fields = [*ActividadAdminSerializer.Meta.fields, "motivos_sin_puntaje"]
 
 
 CAMPOS_SENSIBLES_ACTIVIDAD = ("contacto", "telefono")

@@ -6,6 +6,8 @@ from hashlib import sha256
 from django.core.exceptions import ValidationError as ErrorFormulario
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import OperationalError, connection, transaction
+from django.db.models import Q
+from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import serializers, status
@@ -15,7 +17,7 @@ from rest_framework.parsers import JSONParser
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 
-from laserena.permisos import PermisoActividad, es_administrador, perfil_delegado, permiso_modelo
+from laserena.permisos import PermisoActividad, es_administrador, es_supervisor, perfil_delegado, permiso_modelo
 from servicios.forms import CompromisoForm
 from servicios.models import Compromiso, HistorialCompromiso
 from servicios.transacciones import (
@@ -175,9 +177,48 @@ def _esquema_pagina(nombre, resultados):
     })
 
 
+class FiltrosCompromisos(serializers.Serializer):
+    q = serializers.CharField(max_length=160, required=False)
+    estado = serializers.ChoiceField(choices=Compromiso.ESTADOS, required=False)
+    desde = serializers.DateField(required=False)
+    hasta = serializers.DateField(required=False)
+    responsable = serializers.IntegerField(min_value=1, required=False)
+    vencidos = serializers.BooleanField(required=False)
+
+    def validate(self, attrs):
+        if "desde" in attrs and "hasta" in attrs and attrs["hasta"] < attrs["desde"]:
+            raise ValidationError({"hasta": "La fecha final debe ser igual o posterior a la inicial."})
+        return attrs
+
+
+def _filtrar_compromisos(request, queryset):
+    entrada = FiltrosCompromisos(data=request.query_params.dict())
+    entrada.is_valid(raise_exception=True)
+    filtros = entrada.validated_data
+    if "q" in filtros:
+        texto = filtros["q"]
+        queryset = queryset.filter(
+            Q(codigo__icontains=texto) | Q(solicitante__icontains=texto) |
+            Q(descripcion__icontains=texto) | Q(responsable__nombre_completo__icontains=texto)
+        )
+    if "responsable" in filtros:
+        if not (es_administrador(request.user) or es_supervisor(request.user)):
+            raise PermissionDenied()
+        queryset = queryset.filter(responsable_id=filtros["responsable"])
+    if "estado" in filtros:
+        queryset = queryset.filter(estado=filtros["estado"])
+    if "desde" in filtros:
+        queryset = queryset.filter(fecha_comprometida__gte=filtros["desde"])
+    if "hasta" in filtros:
+        queryset = queryset.filter(fecha_comprometida__lte=filtros["hasta"])
+    if filtros.get("vencidos"):
+        queryset = queryset.filter(estado__in=Compromiso.ESTADOS_ABIERTOS, fecha_comprometida__lt=timezone.localdate())
+    return queryset
+
+
 @extend_schema(methods=["GET"], operation_id="compromisos_list", tags=["Compromisos"], summary="Listar compromisos activos",
-               parameters=PARAMETROS_PAGINA,
-               responses={200: _esquema_pagina("PaginaCompromisos", LISTADO), **ERRORES_DETALLE})
+               parameters=[FiltrosCompromisos, *PARAMETROS_PAGINA],
+               responses={200: _esquema_pagina("PaginaCompromisos", LISTADO), **ERRORES_ESCRITURA})
 @extend_schema(methods=["POST"], tags=["Compromisos"], summary="Publicar un compromiso",
                request=PublicarEntrada, parameters=[ETAG],
                responses={201: SALIDA, **ERRORES_ESCRITURA, 409: CONFLICTO})
@@ -186,8 +227,10 @@ def _esquema_pagina(nombre, resultados):
 @permission_classes([PermisoCompromiso])
 def compromisos_lista(request):
     if request.method in SAFE_METHODS:
-        queryset = compromisos_ambito(request.user).order_by("fecha_comprometida", "creado_en", "pk")
-        return _paginar(request, queryset, _salida(request))
+        queryset = _filtrar_compromisos(request, compromisos_ambito(request.user))
+        respuesta = _paginar(request, queryset.order_by("fecha_comprometida", "creado_en", "pk"), _salida(request))
+        respuesta["Cache-Control"] = "private, no-store"
+        return respuesta
 
     entrada = PublicarEntrada(data=request.data)
     entrada.is_valid(raise_exception=True)

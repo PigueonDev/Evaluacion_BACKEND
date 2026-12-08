@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSCameraUsageDescription</key>
+    <string>Permite capturar una fotografía para adjuntarla a una actividad del SGR.</string>
     <key>SGRBaseURL</key>
     <string>$(SGR_BASE_URL)</string>
 </dict>

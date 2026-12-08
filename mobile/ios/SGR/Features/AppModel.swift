@@ -23,6 +23,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var selectedPeriod: Int?
     let isDemo: Bool
     private let repository: (any MobileRepository)?
+    var operations: (any OperationsRepository)? { repository as? any OperationsRepository }
+    var sessionIdentity: Int { sessionGeneration }
+
+    func reportOperation(_ failure: Error) {
+        if failure as? APIError == .expired { handle(failure, current: sessionGeneration) }
+    }
     private var sessionGeneration = 0
     private var dashboardGeneration = 0
     private var restored = false
@@ -85,6 +91,15 @@ final class AppModel: ObservableObject {
             cleanupPending = true
             self.error = "No se pudo confirmar el borrado de credenciales. Reintenta el cierre de sesión."
         }
+    }
+
+    func invalidateIndicators() {
+        dashboardGeneration += 1
+        dashboard = nil
+        personal = nil
+        loadingDashboard = false
+        notices = []
+        next = nil
     }
 
     func loadDashboard(period: Int? = nil) async {
