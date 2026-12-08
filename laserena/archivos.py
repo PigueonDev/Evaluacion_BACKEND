@@ -1,5 +1,6 @@
 import os
 from urllib.parse import quote
+from pathlib import Path
 
 from django.conf import settings
 from django.core.exceptions import SuspiciousFileOperation
@@ -55,7 +56,7 @@ def archivo_protegido(request, ruta):
     try:
         raiz = os.path.realpath(settings.MEDIA_ROOT)
         ruta_absoluta = safe_join(raiz, ruta)
-        if os.path.relpath(ruta_absoluta, raiz) != ruta or os.path.realpath(ruta_absoluta) != ruta_absoluta:
+        if Path(os.path.relpath(ruta_absoluta, raiz)).as_posix() != ruta or os.path.realpath(ruta_absoluta) != ruta_absoluta:
             raise Http404
     except SuspiciousFileOperation:
         raise Http404
