@@ -17,7 +17,7 @@ enum EvidenceImage {
 
         for quality in [0.86, 0.72, 0.58] {
             let output = NSMutableData()
-            guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else {
+            guard let destination = CGImageDestinationCreateWithData(output as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil) else {
                 throw APIError.unsupported
             }
             CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
@@ -146,6 +146,11 @@ struct EvidenceCapture: View {
                         Image(uiImage: photo).resizable().scaledToFit().accessibilityLabel("Vista previa de la evidencia")
                     }
                     if pending == nil {
+                        #if DEBUG
+                        if ProcessInfo.processInfo.arguments.contains("--ios-qa-foto") {
+                            Button("Seleccionar fotografía sintética", action: selectTestPhoto)
+                        }
+                        #endif
                         Button("Abrir cámara", action: chooseCamera).disabled(state.busy)
                         PhotosPicker(selection: $item, matching: .images) { Text("Elegir de la galería") }
                             .disabled(state.busy)
@@ -200,6 +205,21 @@ struct EvidenceCapture: View {
             if !showCamera { state.cancel() }
         }
     }
+
+    #if DEBUG
+    private func selectTestPhoto() {
+        state.start(model) {
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 240, height: 160))
+                .jpegData(withCompressionQuality: 0.85) { context in
+                    UIColor.systemTeal.setFill()
+                    context.fill(CGRect(x: 0, y: 0, width: 240, height: 160))
+                    UIColor.white.setFill()
+                    context.fill(CGRect(x: 80, y: 40, width: 80, height: 80))
+                }
+            jpeg = try EvidenceImage.prepare(image)
+        }
+    }
+    #endif
 
     private func chooseCamera() {
         state.start(model) {

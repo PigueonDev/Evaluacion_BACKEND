@@ -149,11 +149,11 @@ struct WorkEditor: View {
                 }
                 FieldFeedback(state: state, field: "compromiso")
                 TextField("Solicitante", text: $input.solicitante)
-                TextField("Descripción", text: $input.descripcion, axis: .vertical)
+                TextField("Descripción", text: $input.descripcion, axis: .vertical).accessibilityIdentifier("work.description")
                 FieldFeedback(state: state, field: "descripcion")
-                TextField("Acción realizada", text: $input.accion, axis: .vertical)
+                TextField("Acción realizada", text: $input.accion, axis: .vertical).accessibilityIdentifier("work.action")
                 FieldFeedback(state: state, field: "accion")
-                TextField("Teléfono del solicitante", text: $phone).keyboardType(.phonePad)
+                TextField("Teléfono del solicitante", text: $phone).keyboardType(.phonePad).accessibilityIdentifier("work.phone")
                 FieldFeedback(state: state, field: "telefono")
                 if existing == nil && CivilDate.string(date) < CivilDate.string(Date()) {
                     TextField("Motivo de ingreso tardío", text: $reason, axis: .vertical)

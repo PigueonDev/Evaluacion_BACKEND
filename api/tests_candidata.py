@@ -99,6 +99,31 @@ class CandidataMovilTest(BaseAPI):
         self.assertIn("no-store", confirmacion["Cache-Control"])
         self.verificar(operador.post("/api/token/renovar/", {"refresh": refresh}, format="json"), 401)
 
+    def test_capacidades_y_peticion_de_antecedentes(self):
+        fijar_hoy(self)
+        periodo = Periodo.objects.create(nombre="Período sintético QA", fecha_inicio=date(2026, 1, 1), fecha_termino=date(2026, 12, 31))
+        item = ItemMedicion.objects.create(codigo="IOS-QA-FILTRO", nombre="Ítem sintético")
+        operador, delegado = APIClient(), APIClient()
+        self.ingresar(operador, self.administrativo)
+        self.ingresar(delegado, self.supervisor)
+        perfil = self.verificar(operador.get("/api/yo/")).data
+        self.assertEqual(perfil["funcionario_id"], self.funcionario.pk)
+        self.assertTrue(perfil["capacidades"]["publicar_tubo"])
+        self.assertFalse(perfil["capacidades"]["revisar"])
+        self.assertTrue(self.verificar(delegado.get("/api/yo/")).data["capacidades"]["revisar"])
+        trabajo = self.verificar(operador.post("/api/actividades/", {
+            "fecha": HOY_PRUEBAS.isoformat(), "periodo": periodo.pk, "item": item.pk,
+            "descripcion": "Registro sintético", "accion": "Atender", "solicitante": "Solicitante QA",
+            "tareas": [{"descripcion": "Preparación sintética"}],
+        }, format="json"), 201).data
+        ruta = f"/api/actividades/{trabajo['id']}/"
+        self.assertEqual(self.verificar(operador.get("/api/actividades/", {"propias": "true"})).data["total"], 1)
+        self.assertTrue(self.verificar(operador.get(ruta)).data["motivos_sin_puntaje"])
+        respuesta = self.verificar(delegado.post(ruta + "revision/", {
+            "decision": "solicitar", "observacion": "Completar la tarea sintética",
+        }, format="json"))
+        self.assertEqual(respuesta.data["estado"], "antecedentes")
+
     def test_catalogo_de_operaciones_y_esquema_publicado(self):
         esquema = self.verificar(self.client.get("/api/esquema/", HTTP_ACCEPT="application/vnd.oai.openapi+json")).json()
         publicado = yaml.safe_load((settings.BASE_DIR / "docs/openapi/sgr-api.yaml").read_text(encoding="utf-8"))

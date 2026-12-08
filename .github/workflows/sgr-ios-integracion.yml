@@ -1,0 +1,99 @@
+name: SGR iOS integración HTTPS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [mejoras/etapa8b-ios]
+    paths:
+      - "mobile/ios/**"
+      - "api/**"
+      - "qa/movil_e2e/**"
+      - ".github/workflows/sgr-ios-integracion.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  laboratorio:
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      DB_ENGINE: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 33319
+      DB_NAME: sgr_ios_ci
+      DB_USER: sgr_runner
+      DB_PASSWORD: solo-laboratorio-descartable
+      ALLOWED_HOSTS: localhost,127.0.0.1
+      HTTPS: "True"
+      DEBUG: "False"
+      MEDIA_X_ACCEL: "False"
+      SGR_IOS_LAB: "1"
+      DJANGO_SETTINGS_MODULE: qa.movil_e2e.settings
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar herramientas
+        run: |
+          brew install mariadb@11.4 nginx xcodegen
+          python -m pip install -r requirements.txt
+          xcodebuild -version
+          swift --version
+      - name: Crear laboratorio local HTTPS y MariaDB
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/sgr-ios-lab"
+          mkdir -p "$work/media" "$work/cache"
+          export SGR_IOS_MEDIA="$work/media" CACHE_DIR="$work/cache"
+          export SECRET_KEY="$(openssl rand -hex 40)" JWT_SIGNING_KEY="$(openssl rand -hex 40)"
+          db="$(brew --prefix mariadb@11.4)"
+          "$db/bin/mariadb-install-db" --no-defaults --basedir="$db" --datadir="$work/db" --auth-root-authentication-method=normal
+          nohup "$db/bin/mariadbd" --no-defaults --basedir="$db" --datadir="$work/db" \
+            --socket="$work/db.sock" --port=33319 --bind-address=127.0.0.1 --pid-file="$work/db.pid" \
+            >"$work/maria.log" 2>&1 &
+          for i in {1..30}; do
+            if "$db/bin/mariadb-admin" --no-defaults --socket="$work/db.sock" -uroot ping --silent; then break; fi
+            sleep 1
+          done
+          "$db/bin/mariadb" --no-defaults --socket="$work/db.sock" -uroot <<'SQL'
+          CREATE DATABASE sgr_ios_ci CHARACTER SET utf8mb4;
+          CREATE USER 'sgr_runner'@'127.0.0.1' IDENTIFIED BY 'solo-laboratorio-descartable';
+          GRANT ALL ON sgr_ios_ci.* TO 'sgr_runner'@'127.0.0.1';
+          SQL
+          "$db/bin/mariadb" --version
+          python manage.py migrate --noinput
+          PYTHONPATH="$PWD" python qa/movil_e2e/semilla.py
+          bash qa/movil_e2e/tls.sh "$work"
+          sed "s|@WORK@|$work|g" qa/movil_e2e/nginx.conf.template > "$work/nginx.conf"
+          nohup gunicorn laserena.wsgi:application --bind 127.0.0.1:18088 --pid "$work/gunicorn.pid" \
+             >"$work/gunicorn.log" 2>&1 &
+          nginx -t -c "$work/nginx.conf"
+          nginx -c "$work/nginx.conf"
+          curl --retry 8 --retry-all-errors --cacert "$work/root.crt" -fsS -o /dev/null https://localhost:18443/acceso/
+      - name: Confiar en la CA temporal del laboratorio y ejecutar XCUITest
+        working-directory: mobile/ios
+        run: |
+          set -euo pipefail
+          udid=$(xcrun simctl list devices available -j | python -c 'import json,sys; print(next(d["udid"] for r, ds in reversed(list(json.load(sys.stdin)["devices"].items())) if ".iOS-" in r for d in ds if d["name"].startswith("iPhone") and d.get("isAvailable")))')
+          state=$(xcrun simctl list devices -j | python -c 'import json,sys; print(next(d["state"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["udid"]==sys.argv[1]))' "$udid")
+          if [ "$state" = Shutdown ]; then xcrun simctl boot "$udid"; fi
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl keychain "$udid" add-root-cert "$RUNNER_TEMP/sgr-ios-lab/root.crt"
+          printf '%s\n' 'SLASH = /' 'SGR_BASE_URL = https:$(SLASH)$(SLASH)localhost:18443' > Config/Ensayo.local.xcconfig
+          xcodegen generate
+          xcodebuild test -project SGR.xcodeproj -scheme SGR-Ensayo -destination "platform=iOS Simulator,id=$udid" \
+            -only-testing:SGRUITests/LiveIntegrationTests -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/SGRIntegracion.xcresult" CODE_SIGNING_ALLOWED=NO
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/SGRIntegracion.xcresult" \
+            | python -c 'import json,sys; s=json.load(sys.stdin); assert s["passedTests"]==1 and s["failedTests"]==0 and s["skippedTests"]==0; print("Integración real: 1 aprobada")' \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Publicar resultados sintéticos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sgr-ios-integracion
+          path: ${{ runner.temp }}/SGRIntegracion.xcresult
+          if-no-files-found: ignore
+          retention-days: 7

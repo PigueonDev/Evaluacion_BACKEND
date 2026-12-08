@@ -147,6 +147,15 @@ class CompromisosAPITest(BaseAPI):
         self.assertError(self.client.patch(vieja, {"estado": "pendiente"}, format="json", HTTP_IF_MATCH=detalle["ETag"]), 400)
         self.assertEqual(self.client.get(f"{actual}actividades/").data["resultados"], [])
 
+    def test_filtros_moviles_conservan_ambito_y_validan_fechas(self):
+        self.publicar()
+        self.publicar(solicitante="Segundo sintético", fecha_comprometida="2026-06-03")
+        self.assertEqual(self.client.get(RUTA, {"q": "Segundo", "desde": "2026-06-03"}).data["total"], 1)
+        self.assertError(self.client.get(RUTA, {"desde": "2026-07-01", "hasta": "2026-06-01"}), 400)
+        self.assertError(self.client.get(RUTA, {"responsable": self.funcionario.pk}), 403)
+        self.autenticar(self.supervisor_norte)
+        self.assertEqual(self.client.get(RUTA, {"responsable": self.funcionario.pk}).data["total"], 0)
+
     def test_reversion_atomica_si_falla_el_historial(self):
         self.autenticar(self.administrativo)
         with patch.object(HistorialCompromiso.objects, "create", side_effect=ValidationError("Falla sintética")):

@@ -436,7 +436,7 @@ EJEMPLO_ACTIVIDAD = {
 
 
 def _filtrar_actividades(request, actividades):
-    if request.query_params.get("propias") == "true":
+    if request.GET.get("propias") == "true":
         perfil = perfil_funcionario(request.user)
         actividades = actividades.filter(funcionario_id=perfil.pk) if perfil else actividades.none()
     estado = parametro_permitido(request, "estado", dict(Actividad.ESTADOS))

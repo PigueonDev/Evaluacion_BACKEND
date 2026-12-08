@@ -191,7 +191,7 @@ struct CommitmentEditor: View {
             OperationFeedback(state: state)
             if !loaded && state.error != nil { Button("Recargar catálogos", action: load) }
             Section("Solicitud") {
-                TextField("Origen", text: $input.origen)
+                TextField("Origen", text: $input.origen).accessibilityIdentifier("commitment.origin")
                 FieldFeedback(state: state, field: "origen")
                 TextField("Solicitante", text: $input.solicitante)
                 FieldFeedback(state: state, field: "solicitante")
@@ -202,7 +202,7 @@ struct CommitmentEditor: View {
                         }
                     }
                 }
-                TextField("Descripción", text: $input.descripcion, axis: .vertical)
+                TextField("Descripción", text: $input.descripcion, axis: .vertical).accessibilityIdentifier("commitment.description")
                 FieldFeedback(state: state, field: "descripcion")
                 TextField("Observación", text: $input.observacion, axis: .vertical)
                 Picker("Ámbito", selection: $input.ambito) {
@@ -219,7 +219,7 @@ struct CommitmentEditor: View {
                     .disabled(record != nil && !profile.es_administrador)
                 FieldFeedback(state: state, field: "responsable")
                 CatalogPicker(title: "Territorio", items: territories, selection: $territory)
-                TextField("Territorio o sector", text: $input.territorio)
+                TextField("Territorio o sector", text: $input.territorio).accessibilityIdentifier("commitment.territory")
                 FieldFeedback(state: state, field: "territorio")
                 CatalogPicker(title: "Área de apoyo", items: units, selection: $input.area_apoyo)
             }
