@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -20,6 +21,8 @@ import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.net.URI;
 
 @RunWith(AndroidJUnit4.class)
@@ -68,19 +71,75 @@ public final class SgrAndroidTest {
         assertThrows(SgrApi.Failure.class, () -> SgrApi.read(new ByteArrayInputStream(new byte[9]), 8));
     }
 
-    @Test public void nativeDemoPanelAndLogout() {
+    @Test public void rememberedAccessIsEncryptedBoundToOriginAndSeparateFromJwt() throws Exception {
+        Context target = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        SessionStore store = new SessionStore(target);
+        String origin = "https://sgr.example.invalid";
+        store.clear();
+        store.forgetAccess();
+        try {
+            store.saveServer(origin);
+            assertEquals(origin, store.savedServer());
+            assertNull(store.load(origin));
+            store.saveAccess(origin, "cuenta-sintetica", "clave-sintetica");
+            assertNull(store.loadAccess("https://otro.example.invalid"));
+            assertEquals("cuenta-sintetica", store.loadAccess(origin).getString("username"));
+            assertEquals("clave-sintetica", store.loadAccess(origin).getString("password"));
+            String disk = target.getSharedPreferences("session", Context.MODE_PRIVATE).getString("saved_access", "");
+            assertFalse(disk.contains("cuenta-sintetica"));
+            assertFalse(disk.contains("clave-sintetica"));
+            store.save(origin, SgrApi.data("access", "acceso-sintetico", "refresh", "renovacion-sintetica"));
+            store.clear();
+            assertNull(store.load(origin));
+            assertNotNull(store.loadAccess(origin));
+            store.saveServer("https://otro.example.invalid");
+            assertNull(store.loadAccess(store.savedServer()));
+            store.forgetAccess();
+            assertNull(store.loadAccess(origin));
+        } finally {
+            store.clear();
+            store.forgetAccess();
+        }
+    }
+
+    @Test public void nativeDemoPanelAndLogout() throws Exception {
         InstrumentationRegistry.getInstrumentation().getTargetContext()
             .getSharedPreferences("session", Context.MODE_PRIVATE).edit().clear().commit();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {
+                View root = activity.findViewById(android.R.id.content);
+                assertNotNull(find(root, "Guardar servidor"));
+                assertNotNull(find(root, "Guardar acceso e ingresar"));
                 click(activity, "Abrir demostración sin conexión");
                 assertNotNull(find(activity.findViewById(android.R.id.content), "DEMOSTRACIÓN · Datos sintéticos"));
+                assertNotNull(find(activity.findViewById(android.R.id.content), "65,25 %"));
+                assertTrue(find(activity.findViewById(android.R.id.content), "Panel").isSelected());
+            });
+            captureDemo("panel");
+            scenario.onActivity(activity -> {
                 click(activity, "Tubo");
                 assertNotNull(find(activity.findViewById(android.R.id.content), "Compromiso sintético"));
+            });
+            captureDemo("tubo");
+            scenario.onActivity(activity -> {
                 click(activity, "Perfil");
                 click(activity, "Cerrar sesión");
                 assertNotNull(find(activity.findViewById(android.R.id.content), "Ingresar al SGR"));
             });
+        }
+    }
+
+    private static void captureDemo(String name) throws Exception {
+        if (!"true".equals(InstrumentationRegistry.getArguments().getString("captureUi"))) return;
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        instrumentation.waitForIdleSync();
+        Bitmap bitmap = instrumentation.getUiAutomation().takeScreenshot();
+        assertNotNull(bitmap);
+        File file = new File(instrumentation.getTargetContext().getFilesDir(), "demo-" + name + ".png");
+        try (FileOutputStream output = new FileOutputStream(file)) {
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output));
+        } finally {
+            bitmap.recycle();
         }
     }
 

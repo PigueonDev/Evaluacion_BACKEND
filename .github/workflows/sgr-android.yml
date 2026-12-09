@@ -59,7 +59,18 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          script: |
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            mkdir -p app/build/reports/preview
+            adb shell am instrument -w -e class 'cl.sgr.android.SgrAndroidTest#nativeDemoPanelAndLogout' -e captureUi true \
+              cl.sgr.integracion.android.test/androidx.test.runner.AndroidJUnitRunner > app/build/reports/preview/resultado.txt
+            grep -F 'OK (1 test)' app/build/reports/preview/resultado.txt
+            for screen in panel tubo; do
+              adb exec-out run-as cl.sgr.integracion.android cat "files/demo-$screen.png" > "app/build/reports/preview/$screen.png"
+              test -s "app/build/reports/preview/$screen.png"
+            done
       - name: Publicar resultados de pruebas
         if: always()
         uses: actions/upload-artifact@v4

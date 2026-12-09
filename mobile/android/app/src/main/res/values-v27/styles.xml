@@ -1,5 +1,6 @@
 <resources>
     <style name="Theme.Sgr" parent="Theme.Sgr.Base">
         <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:navigationBarColor">#F7F5F3</item>
     </style>
 </resources>
