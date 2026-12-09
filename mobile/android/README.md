@@ -4,7 +4,7 @@ Cliente nativo para Android 8.0 (API 26) o superior. Usa Java 17, vistas Android
 
 ## Instalar en un teléfono de prueba
 
-1. Descarga **sgr-android-ensayo** desde la ejecución más reciente de [GitHub Actions](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/workflows/sgr-android.yml). Descomprime y abre `app-debug.apk`. Android puede pedir permiso para instalar desde esa aplicación. También puedes usar ADB desde un equipo autorizado:
+1. Descarga **sgr-android-ensayo** desde [la compilación 0.2.0](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48212583371/artifacts/16240508173) o desde una ejecución reciente de [GitHub Actions](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/workflows/sgr-android.yml). Descomprime y abre `app-debug.apk`. Android puede pedir permiso para instalar desde esa aplicación. También puedes usar ADB desde un equipo autorizado:
 
    ```bash
    adb devices
@@ -15,6 +15,8 @@ Cliente nativo para Android 8.0 (API 26) o superior. Usa Java 17, vistas Android
 3. En el ensayo con servidor, registra un compromiso desde **Tubo** y, desde su detalle, registra la actividad vinculada. Marca la tarea, adjunta una fotografía y vuelve a abrirla. Entra como delegado para revisar evidencia y actividad. Actualiza el panel del funcionario y comprueba que el puntaje oficial solo cambia al aprobar la actividad puntuable. Comprueba con otra delegación que el acceso a la foto esté restringido.
 
 El APK de ensayo está firmado para depuración. Para una entrega institucional se requiere firma de distribución, un servidor HTTPS autorizado y aceptación del recorrido en Android físico. En EC2 se aloja Django y su API. El APK se instala en Android.
+
+Si Android indica un conflicto de firma al actualizar desde un APK de ensayo anterior, instala una compilación firmada con la misma clave. Para pasar al APK de GitHub con otra firma, desinstala primero el APK anterior. Esto elimina el acceso guardado y los ajustes del teléfono. Podrás volver a ingresar con la misma cuenta del SGR.
 
 ## Guardar el acceso
 
