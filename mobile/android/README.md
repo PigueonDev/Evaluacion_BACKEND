@@ -4,7 +4,7 @@ Cliente nativo para Android 8.0 (API 26) o superior. Usa Java 17, vistas Android
 
 ## Instalar en un teléfono de prueba
 
-1. Descarga **sgr-android-ensayo** desde [la compilación 0.2.0](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48212583371/artifacts/16240508173) o desde una ejecución reciente de [GitHub Actions](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/workflows/sgr-android.yml). Descomprime y abre `app-debug.apk`. Android puede pedir permiso para instalar desde esa aplicación. También puedes usar ADB desde un equipo autorizado:
+1. Descarga **sgr-android-ensayo** desde [la compilación 0.2.1](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/48814982428/artifacts/16537189739) o desde una ejecución reciente de [GitHub Actions](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/workflows/sgr-android.yml). Descomprime y abre `app-debug.apk`. Android puede pedir permiso para instalar desde esa aplicación. También puedes usar ADB desde un equipo autorizado:
 
    ```bash
    adb devices
@@ -41,8 +41,10 @@ En Windows, ejecuta `gradlew.bat` con los mismos argumentos. En Android Studio a
 ## Funcionalidad y alcance
 
 - Acceso, restauración, rotación y cierre JWT, perfil, panel oficial por período y avisos. Los 85 % de ponderadores PYG se muestran según el servidor.
+- Los indicadores personales, de delegación y municipales consultan el cálculo oficial al abrir o retomar el panel. Si el panel sigue abierto en primer plano, Android vuelve a consultar cada 30 segundos. **Actualizar cumplimiento** permite la consulta manual. Los porcentajes se presentan con hasta dos decimales y el semáforo se lee de la API.
 - Listado y alta de compromisos, búsqueda por código o solicitante, detalle, historial e ingreso de una actividad asociada.
 - Listado y alta de actividades, catálogo de ítems vigente, tareas y motivos de exclusión de puntaje cuando el servidor los retorna.
+- Una actividad recién registrada queda pendiente y su detalle explica por qué aún no aporta. La aprobación de una evidencia es independiente de la aprobación de la actividad. Una actividad aprobada aporta cuando satisface las reglas oficiales del ítem y período.
 - Cámara del sistema, selector de archivos Android, previsualización, normalización de orientación, recodificación JPEG y carga privada por actividad. La descarga requiere JWT.
 - Bandejas de revisión y decisiones declaradas por la API. El backend autoriza cada operación y mantiene las reglas municipales.
 - La edición y reasignación de compromisos, la corrección de actividades, el reenvío de evidencias y la administración municipal siguen disponibles en el portal. Son pendientes de paridad en Android. Esta versión permite registrar una tarea desde el formulario móvil y consultar todas las tareas existentes.
