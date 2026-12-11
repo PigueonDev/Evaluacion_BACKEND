@@ -13,6 +13,8 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
@@ -32,6 +34,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.File;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -47,6 +50,12 @@ public final class MainActivity extends Activity {
     private static final ZoneId CHILE = ZoneId.of("America/Santiago");
     private static final Locale LOCALE = Locale.forLanguageTag("es-CL");
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final Handler refreshHandler = new Handler(Looper.getMainLooper());
+    private final Runnable refreshIndicators = this::pollDashboard;
+    private static final long REFRESH_INTERVAL_MS = 30_000;
+    private Dashboard dashboard;
+    private String displayedReport;
+    private boolean foreground, refreshingDashboard;
     private SessionStore store;
     private SgrApi api;
     private JSONObject profile;
@@ -78,7 +87,20 @@ public final class MainActivity extends Activity {
         }
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        foreground = true;
+        if (dashboard != null) pollDashboard();
+    }
+
+    @Override protected void onPause() {
+        foreground = false;
+        refreshHandler.removeCallbacks(refreshIndicators);
+        super.onPause();
+    }
+
     @Override protected void onDestroy() {
+        refreshHandler.removeCallbacks(refreshIndicators);
         generation++;
         worker.shutdownNow();
         super.onDestroy();
@@ -207,6 +229,9 @@ public final class MainActivity extends Activity {
 
     private void screen(String name, boolean authenticated) {
         generation++;
+        refreshHandler.removeCallbacks(refreshIndicators);
+        dashboard = null;
+        displayedReport = null;
         if (evidenceActivity != 0) clearEvidence();
         boolean hasSession = profile != null || demo;
         canReturnToPanel = hasSession && !"Panel".equals(name);
@@ -322,20 +347,78 @@ public final class MainActivity extends Activity {
         Button select = button("Elegir período", this::pickPeriod);
         ui.icon(select, R.drawable.ic_calendario, RED, 19, false);
         select.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        LinearLayout summary = column();
-        content.addView(summary);
+        startDashboard(false);
         dashboardActions(true);
-        run(() -> api.get("/api/indicadores/" + (period == null ? "" : "?periodo=" + period)), report -> {
-            LinearLayout page = content;
-            content = summary;
-            renderReport(report, false);
-            content = page;
-        });
     }
 
     private void showPersonal() {
         screen("Cumplimiento personal", true);
-        run(() -> api.get("/api/indicadores/personales/" + (period == null ? "" : "?periodo=" + period)), report -> renderReport(report, true));
+        startDashboard(true);
+        button("Actualizar cumplimiento", this::refreshDashboard);
+    }
+
+    private record Dashboard(LinearLayout summary, String route, boolean personal) {}
+
+    private void startDashboard(boolean personal) {
+        String route = personal ? "/api/indicadores/personales/" : "/api/indicadores/";
+        if (period != null) route += "?periodo=" + period;
+        LinearLayout summary = column();
+        content.addView(summary);
+        dashboard = new Dashboard(summary, route, personal);
+        refreshDashboard();
+    }
+
+    private void refreshDashboard() {
+        Dashboard current = dashboard;
+        if (current == null) return;
+        SgrApi client = api;
+        run(() -> client.get(current.route()), report -> updateDashboard(current, report));
+        scheduleDashboardRefresh();
+    }
+
+    private void scheduleDashboardRefresh() {
+        refreshHandler.removeCallbacks(refreshIndicators);
+        if (foreground && dashboard != null) refreshHandler.postDelayed(refreshIndicators, REFRESH_INTERVAL_MS);
+    }
+
+    private void pollDashboard() {
+        if (!foreground || dashboard == null) return;
+        scheduleDashboardRefresh();
+        if (busy || refreshingDashboard) return;
+        Dashboard current = dashboard;
+        SgrApi client = api;
+        refreshingDashboard = true;
+        worker.submit(() -> {
+            try {
+                JSONObject report = client.get(current.route());
+                runOnUiThread(() -> {
+                    refreshingDashboard = false;
+                    if (foreground && dashboard == current && !isFinishing()) updateDashboard(current, report);
+                });
+            } catch (Exception failure) {
+                // Una consulta transitoria fallida conserva el último indicador visible.
+                runOnUiThread(() -> {
+                    refreshingDashboard = false;
+                    if (foreground && dashboard == current && !busy && !isFinishing()
+                        && failure instanceof SgrApi.Failure apiError && apiError.status == 401) {
+                        endExpiredSession(apiError.getMessage());
+                    }
+                });
+            }
+        });
+    }
+
+    private void updateDashboard(Dashboard current, JSONObject report) {
+        if (dashboard != current) return;
+        error.setVisibility(View.GONE);
+        String rendered = report.toString();
+        if (rendered.equals(displayedReport)) return;
+        displayedReport = rendered;
+        current.summary().removeAllViews();
+        LinearLayout page = content;
+        content = current.summary();
+        renderReport(report, current.personal());
+        content = page;
     }
 
     private void renderReport(JSONObject report, boolean personal) {
@@ -376,16 +459,15 @@ public final class MainActivity extends Activity {
         };
         hero.addView(chip, spaced(8, 0));
         content.addView(hero, spaced(12, 9));
-        card("Meta esperada al día", expected);
-        if (incomplete || !weights.isEmpty()) {
-            card(incomplete ? "Configuración incompleta" : "Ponderadores", weights.isEmpty() ? "" : "Ponderadores del período · " + weights);
-        }
+        card("Cumplimiento esperado al día", expected);
+        if (!weights.isEmpty()) card("Ponderación configurada", weights);
+        if (incomplete) note("La configuración de metas del período está incompleta.");
         if (showPersonal) button("Ver cumplimiento personal", this::showPersonal);
     }
 
     private void dashboardActions(boolean live) {
         if (live) {
-            Button refresh = button("Actualizar cumplimiento", this::showDashboard);
+            Button refresh = button("Actualizar cumplimiento", this::refreshDashboard);
             ui.icon(refresh, R.drawable.ic_actualizar, RED, 18, false);
         }
         section("Accesos directos");
@@ -560,7 +642,10 @@ public final class MainActivity extends Activity {
                 if (!phoneText.isEmpty()) input.put("telefono", phoneText);
                 if (!reasonText.isEmpty()) input.put("motivo_ingreso_tardio", reasonText);
                 return api.write("POST", "/api/actividades/", input, null);
-            }, row -> showWork(row.optInt("id")));
+            }, row -> {
+                Toast.makeText(this, "Actividad registrada. Pendiente de aprobación.", Toast.LENGTH_LONG).show();
+                showWork(row.optInt("id"));
+            });
         }, Tone.PRIMARY);
         run(() -> api.page("/api/periodos/?vigente=true", null).rows(), rows -> {
             JSONObject active = rows.optJSONObject(0);
@@ -575,9 +660,16 @@ public final class MainActivity extends Activity {
         screen("Actividad", false);
         button("Volver a actividades", this::showWorks);
         run(() -> api.get("/api/actividades/" + id + "/"), row -> {
-            card(row.optString("descripcion"), row.optString("accion") + "\n" + row.optString("estado_texto"));
+            row(row.optString("descripcion"), row.optString("accion"), row.optString("estado_texto"), null);
+            String status = row.optString("estado");
+            if ("pendiente".equals(status) || "antecedentes".equals(status)) {
+                card("Pendiente de aprobación", "Si es puntuable, esta actividad se reflejará en el cumplimiento cuando se apruebe.");
+            }
             JSONArray exclusions = row.optJSONArray("motivos_sin_puntaje");
-            if (exclusions != null) for (int i = 0; i < exclusions.length(); i++) note(exclusions.optString(i));
+            if (exclusions != null && exclusions.length() > 0) {
+                section("Motivos por los que no suma");
+                for (int i = 0; i < exclusions.length(); i++) note(exclusions.optString(i));
+            }
             boolean mutable = "pendiente".equals(row.optString("estado")) || "antecedentes".equals(row.optString("estado"));
             boolean own = row.optInt("funcionario") == id(profile, "funcionario_id");
             JSONArray tasks = row.optJSONArray("tareas");
@@ -747,7 +839,13 @@ public final class MainActivity extends Activity {
                         .setNegativeButton("Cancelar", null).setPositiveButton("Confirmar", (dialog, which) -> run(() ->
                             api.write("POST", "/api/" + kind + "/" + id + "/revision/",
                                 SgrApi.data("decision", decision, evidence ? "motivo" : "observacion", observation), null),
-                            ignored -> reviewList(kind))).show();
+                            ignored -> {
+                                if ("aprobar".equals(decision)) {
+                                    Toast.makeText(this, evidence ? "Evidencia aprobada. La actividad se revisa por separado."
+                                        : "Actividad aprobada. El panel consultará el cumplimiento oficial.", Toast.LENGTH_LONG).show();
+                                }
+                                reviewList(kind);
+                            })).show();
                 });
             }
         });
@@ -820,14 +918,22 @@ public final class MainActivity extends Activity {
                     loading.setVisibility(View.GONE);
                     if (problem instanceof SgrApi.Failure failure) {
                         if (failure.status == 401 && profile != null) {
-                            profile = null; api = null; period = null; clearEvidence(); showLogin();
-                        }
-                        showError(failure.getMessage());
+                            endExpiredSession(failure.getMessage());
+                        } else showError(failure.getMessage());
                     } else if (problem instanceof java.io.IOException) showError("No se pudo conectar. Revisa la red y el certificado HTTPS.");
                     else showError("No se pudo completar la operación.");
                 });
             }
         });
+    }
+
+    private void endExpiredSession(String message) {
+        profile = null;
+        api = null;
+        period = null;
+        clearEvidence();
+        showLogin();
+        showError(message);
     }
 
     private void showError(String message) {
@@ -850,7 +956,8 @@ public final class MainActivity extends Activity {
         try {
             BigDecimal decimal = new BigDecimal(row.optString(key));
             NumberFormat format = NumberFormat.getNumberInstance(LOCALE);
-            format.setMaximumFractionDigits(Math.max(0, decimal.scale()));
+            format.setMaximumFractionDigits(2);
+            format.setRoundingMode(RoundingMode.HALF_UP);
             return format.format(decimal) + " %";
         } catch (NumberFormatException invalid) { return "Dato no disponible"; }
     }

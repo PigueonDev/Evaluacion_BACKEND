@@ -49,10 +49,11 @@ class CandidataMovilTest(BaseAPI):
         periodo = Periodo.objects.create(nombre="Período QA", fecha_inicio=date(2026, 1, 1), fecha_termino=date(2026, 12, 31))
         item = ItemMedicion.objects.create(codigo="RC-MOVIL-QA", nombre="Ítem sintético")
         Meta.objects.create(periodo=periodo, item=item, funcionario=self.funcionario, objetivo=1, ponderador=100)
-        operador, delegado, ajeno = APIClient(), APIClient(), APIClient()
+        operador, delegado, ajeno, coordinacion = (APIClient() for _ in range(4))
         refresh = self.ingresar(operador, self.administrativo)
         self.ingresar(delegado, self.supervisor)
         self.ingresar(ajeno, self.supervisor_norte)
+        self.ingresar(coordinacion, self.admin)
         self.assertEqual(self.verificar(operador.get("/api/yo/")).data["usuario"], self.administrativo.username)
         self.medir("catálogo", lambda: operador.get("/api/catalogos/items/"))
         compromiso = self.medir("compromiso", lambda: operador.post("/api/compromisos/", {
@@ -84,11 +85,27 @@ class CandidataMovilTest(BaseAPI):
         self.verificar(ajeno.post(ruta + "revision/", {"decision": "aprobar"}, format="json"), 404)
         self.verificar(operador.post(ruta + "revision/", {"decision": "aprobar"}, format="json"), 403)
         self.medir("bandeja", lambda: delegado.get("/api/aprobaciones/actividades/"))
+        paneles = (
+            (operador, "/api/indicadores/", "total"),
+            (operador, "/api/indicadores/personales/", "total"),
+            (delegado, "/api/indicadores/", "promedio"),
+            (coordinacion, "/api/indicadores/", "promedio"),
+            (delegado, f"/api/indicadores/funcionarios/{self.funcionario.pk}/", "total"),
+        )
+
+        def verificar_paneles(esperado):
+            for cliente, ruta_panel, campo in paneles:
+                respuesta = self.verificar(cliente.get(ruta_panel, {"periodo": periodo.pk}))
+                self.assertIn("no-store", respuesta["Cache-Control"])
+                self.assertEqual(Decimal(respuesta.data[campo]), esperado, ruta_panel)
+
+        verificar_paneles(0)
         self.verificar(delegado.post(f"/api/evidencias/{evidencia}/revision/", {"decision": "aprobar"}, format="json"))
+        verificar_paneles(0)
         self.verificar(delegado.post(ruta + "revision/", {"decision": "aprobar"}, format="json"))
-        indicador = self.medir("indicador personal", lambda: operador.get("/api/indicadores/personales/", {"periodo": periodo.pk}))
-        self.assertEqual(Decimal(indicador.data["total"]), 100)
-        self.medir("indicador colectivo", lambda: delegado.get("/api/indicadores/", {"periodo": periodo.pk}))
+        verificar_paneles(100)
+        self.verificar(delegado.post(ruta + "revision/", {"decision": "aprobar"}, format="json"), 400)
+        verificar_paneles(100)
         self.medir("notificaciones", lambda: operador.get("/api/notificaciones/"))
         self.assertEqual(self.verificar(operador.get(f"/api/compromisos/{compromiso}/historial/")).data["total"], 1)
         self.assertTrue(Validacion.objects.filter(evidencia_id=evidencia, decision="aprobada").exists())

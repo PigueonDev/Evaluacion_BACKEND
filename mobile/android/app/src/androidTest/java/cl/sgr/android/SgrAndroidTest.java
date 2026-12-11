@@ -48,6 +48,19 @@ public final class SgrAndroidTest {
         assertEquals("Ámbar", MainActivity.traffic("ambar"));
     }
 
+    @Test public void percentagesUseAtMostTwoChileanDecimalsAcrossAllPanels() throws Exception {
+        JSONObject report = SgrApi.data("total", "21.084375", "promedio", "8.39609375",
+            "esperado", "78.78787878787878787878787879", "suma_ponderadores", "100.000",
+            "limite", "120.005", "invalido", "texto");
+        assertEquals("21,08 %", MainActivity.percent(report, "total"));
+        assertEquals("8,4 %", MainActivity.percent(report, "promedio"));
+        assertEquals("78,79 %", MainActivity.percent(report, "esperado"));
+        assertEquals("100 %", MainActivity.percent(report, "suma_ponderadores"));
+        assertEquals("120,01 %", MainActivity.percent(report, "limite"));
+        assertEquals("Dato no disponible", MainActivity.percent(report, "invalido"));
+        assertEquals("21.084375", report.getString("total"));
+    }
+
     @Test public void protectedSessionStoresBothTokensAndClears() throws Exception {
         Context target = InstrumentationRegistry.getInstrumentation().getTargetContext();
         SessionStore store = new SessionStore(target);
