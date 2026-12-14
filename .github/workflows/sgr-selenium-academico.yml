@@ -1,0 +1,45 @@
+name: SGR Selenium académico
+
+on:
+  push:
+    branches: [qa/selenium-academico]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selenium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      SGR_REFERENCIA: ef17ffc8cb9dc804d06e5a66afebbe121479baa8
+      PYTHONUTF8: "1"
+      SE_AVOID_STATS: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias y comprobar binarios
+        run: |
+          python -m pip install -r requirements.txt -r requirements-testing.txt
+          python -m pip check
+          google-chrome --version
+          chromedriver --version
+      - name: Ejecutar Selenium
+        run: |
+          export SGR_CHROME="$(command -v google-chrome)"
+          export SGR_CHROMEDRIVER="$(command -v chromedriver)"
+          python -m tests_selenium.run --revision "$SGR_REFERENCIA" --output "$RUNNER_TEMP/Evidencias_Selenium_SGR"
+      - name: Conservar evidencias
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Evidencias_Selenium_SGR
+          path: ${{ runner.temp }}/Evidencias_Selenium_SGR.zip
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,2 @@
+# Instalar junto con requirements.txt en un entorno de QA.
+selenium==4.34.2
