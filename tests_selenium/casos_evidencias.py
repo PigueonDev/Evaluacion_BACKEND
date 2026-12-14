@@ -13,6 +13,10 @@ class Evidencias(CasoNavegador):
         actividad, evidencia = self.preparar_carga()
         self.assertEqual(evidencia.tarea, actividad.tareas.get())
         self.texto("main article .estado-pendiente", "Pendiente")
+        self.browser.execute_script(
+            "arguments[0].scrollIntoView({block:'center', behavior:'instant'})",
+            self.visible("main img.captura-evidencia"),
+        )
         self.captura("SEL-05-evidencia-cargada")
         self.abrir("institucional:mi_panel")
         self.indicador_personal("0,00 %")

@@ -3,11 +3,13 @@
 import argparse
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime
+import hashlib
 from importlib.metadata import PackageNotFoundError, version
 import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -16,8 +18,44 @@ import time
 import traceback
 import warnings
 from zoneinfo import ZoneInfo
+from zipfile import ZipFile
 
 from .informe import escribir_informe
+
+
+CAPTURAS_REQUERIDAS = {
+    "SEL-01-login-correcto.png", "SEL-02-login-incorrecto.png", "SEL-03-acceso-restringido.png",
+    "SEL-04-actividad-pendiente.png", "SEL-05-evidencia-cargada.png", "SEL-06-revision-delegado.png",
+    "SEL-07-actividad-aprobada.png", "SEL-08-panel-funcionario.png", "SEL-08-panel-delegado.png",
+    "SEL-08-panel-coordinacion.png", "SEL-09-restriccion-territorial.png", "SEL-10-sesion-finalizada.png",
+}
+
+
+def verificar_zip(archivo, raiz, exigir_capturas):
+    with ZipFile(archivo) as zip_qa:
+        if zip_qa.testzip() is not None:
+            raise ValueError("La comprobación CRC del ZIP falló")
+        nombres = {Path(nombre).relative_to(raiz).as_posix() for nombre in zip_qa.namelist()}
+        requeridos = {
+            "Informe_pruebas_Selenium.md", "resultados_selenium.json", "ejecucion_selenium.log",
+            "entorno_selenium.txt", "requirements-testing.txt",
+        }
+        if not requeridos <= nombres:
+            raise ValueError("Faltan archivos de ejecución en el ZIP")
+        if exigir_capturas and not {f"capturas/{nombre}" for nombre in CAPTURAS_REQUERIDAS} <= nombres:
+            raise ValueError("Faltan las capturas requeridas para una ejecución aprobada")
+        patron = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
+        for entrada in zip_qa.infolist():
+            if entrada.is_dir():
+                continue
+            ruta = Path(entrada.filename).relative_to(raiz)
+            if ruta.name.startswith(".env") or ruta.suffix not in {".md", ".json", ".log", ".txt", ".py", ".png", ".yml"}:
+                raise ValueError(f"Archivo inesperado en el ZIP: {ruta.name}")
+            if ruta.suffix == ".png":
+                if not zip_qa.read(entrada).startswith(b"\x89PNG\r\n\x1a\n"):
+                    raise ValueError(f"Firma PNG inválida: {ruta.name}")
+            elif patron.search(zip_qa.read(entrada)):
+                raise ValueError(f"Posible secreto en {ruta.name}")
 
 
 class ConsolaYArchivo:
@@ -129,7 +167,11 @@ def main():
             "El registro de esta ejecución no contiene fallos ni errores de prueba.\n", encoding="utf-8",
         )
     escribir_informe(destino, datos)
-    shutil.make_archive(str(destino), "zip", root_dir=destino.parent, base_dir=destino.name)
+    archivo = Path(shutil.make_archive(str(destino), "zip", root_dir=destino.parent, base_dir=destino.name))
+    verificar_zip(archivo, destino.name, exigir_capturas=not codigo)
+    print(f"ZIP verificado: {archivo.name} ({archivo.stat().st_size} bytes)")
+    print(f"SHA-256 ZIP: {hashlib.sha256(archivo.read_bytes()).hexdigest()}")
+    print("RESULTADO_SELENIUM=" + json.dumps(datos, ensure_ascii=False))
     return int(codigo)
 
 
