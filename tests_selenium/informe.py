@@ -80,6 +80,8 @@ La duración total incluye verificación de Git, preparación de Django y cierre
 
 La consola Windows falló al resolver PyPI y el servidor de Chrome for Testing. Se preparó GitHub Actions como entorno alternativo de QA con autorización del usuario. Los archivos de prueba reutilizan la interfaz y los servicios de negocio del SGR.
 
+El [primer intento](https://github.com/PigueonDev/Evaluacion_BACKEND/actions/runs/49219647034) registró 5 aprobadas y 5 errores de Selenium en 35,811 s. ChromeDriver informó ElementClickInterceptedException al pulsar Guardar actividad fuera del área visible de la ventana. Se ajustó la automatización para centrar el botón, esperar que su centro reciba el clic y pulsarlo con WebDriver. El artefacto del primer intento conserva las trazas y capturas de ese estado.
+
 {incidencias}
 
 {avisos}

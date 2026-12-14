@@ -72,7 +72,16 @@ class CasoNavegador(StaticLiveServerTestCase):
         campo.send_keys(valor)
 
     def pulsar(self, selector):
-        self.wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR, selector))).click()
+        boton = self.wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR, selector)))
+        self.browser.execute_script(
+            "arguments[0].scrollIntoView({block: 'center', behavior: 'instant'})", boton,
+        )
+        self.wait.until(lambda driver: driver.execute_script(
+            "const e=arguments[0], r=e.getBoundingClientRect();"
+            "return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));",
+            boton,
+        ))
+        boton.click()
 
     def esperar_ruta(self, ruta):
         self.wait.until(lambda driver: urlsplit(driver.current_url).path == reverse(ruta))
@@ -109,7 +118,7 @@ class CasoNavegador(StaticLiveServerTestCase):
             ("#id_tareas-0-descripcion", self.tarea),
         ):
             self.escribir(selector, valor)
-        self.pulsar('main button[type="submit"]')
+        self.pulsar('main form:has(#id_item) button[type="submit"]')
         self.texto("main h1", "Actividad registrada")
         actividad = Actividad.objects.get(funcionario=self.funcionario, descripcion=self.descripcion)
         self.assertEqual(urlsplit(self.browser.current_url).path, reverse("servicios:actividad_detalle", args=[actividad.pk]))
