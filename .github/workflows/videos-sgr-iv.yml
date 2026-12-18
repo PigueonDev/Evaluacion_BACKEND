@@ -39,7 +39,8 @@ jobs:
           EOF
           sed -i 's/getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);/if (!BuildConfig.DEBUG) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);/g' mobile/android/app/src/main/java/cl/sgr/android/MainActivity.java
           gunicorn --bind 127.0.0.1:8443 --certfile /tmp/sgr.crt --keyfile /tmp/sgr.key laserena.wsgi:application --daemon --access-logfile /tmp/sgr-access.log --error-logfile /tmp/sgr-error.log
-          curl --cacert /tmp/sgr.crt https://127.0.0.1:8443/acceso/ -o /tmp/login.html
+          for i in $(seq 1 20); do curl --cacert /tmp/sgr.crt https://127.0.0.1:8443/acceso/ -o /tmp/login.html && break; sleep 1; done
+          test -s /tmp/login.html
       - name: Preparar UI de ensayo
         run: |
           mkdir -p videos
@@ -98,7 +99,10 @@ jobs:
                 click("Tubo"); click("Registrar compromiso");
                 fill("Origen","Visita municipal"); fill("Solicitante","Junta vecinal video"); fill("Territorio o sector","Centro"); fill("Descripción","Revisión de plaza comunitaria");
                 click("Guardar compromiso"); pause(1200); verify("Junta vecinal video");
-                click("Registrar actividad vinculada"); click("Elegir ítem"); firstDialog();
+                click("Registrar actividad vinculada"); click("Elegir ítem"); 
+                var dlg=InstrumentationRegistry.getInstrumentation().getUiAutomation().getRootInActiveWindow();
+                for(var n:dlg.findAccessibilityNodeInfosByText("Atención de usuario telefónica y presencial")) {if(n.isClickable()){n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);break;}}
+                pause(1200);
                 fill("Descripción","Inspección de plaza"); fill("Acción realizada","Registro de situación"); fill("Tarea preparatoria","Revisión de plaza");
                 click("Guardar actividad"); pause(1600); verify("Pendiente de aprobación");
                 click("Marcar realizada"); click("Evidencias"); click("Adjuntar fotografía");
