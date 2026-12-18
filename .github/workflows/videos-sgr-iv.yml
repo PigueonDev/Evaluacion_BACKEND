@@ -1,0 +1,157 @@
+name: Videos reales SGR IV
+on:
+  push:
+    branches: [qa/videos-evaluacion-iv]
+permissions:
+  contents: read
+jobs:
+  grabacion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      DEBUG: 'True'
+      DB_ENGINE: sqlite
+      ALLOWED_HOSTS: 127.0.0.1,localhost
+      SGR_DEMO_PASSWORD: 'Video-SGR-laboratorio-2026'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Backend aislado y certificado de ensayo
+        run: |
+          pip install -r requirements.txt
+          python manage.py migrate --noinput
+          python manage.py cargar_datos_demo
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout /tmp/sgr.key -out /tmp/sgr.crt -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1'
+          mkdir -p mobile/android/app/src/debug/res/raw mobile/android/app/src/debug/res/xml
+          cp /tmp/sgr.crt mobile/android/app/src/debug/res/raw/qa_cert.crt
+          cat > mobile/android/app/src/debug/res/xml/qa_network.xml <<'EOF'
+          <network-security-config><debug-overrides><trust-anchors><certificates src="@raw/qa_cert"/></trust-anchors></debug-overrides></network-security-config>
+          EOF
+          cat > mobile/android/app/src/debug/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:networkSecurityConfig="@xml/qa_network"/></manifest>
+          EOF
+          sed -i 's/getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);/if (!BuildConfig.DEBUG) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);/g' mobile/android/app/src/main/java/cl/sgr/android/MainActivity.java
+          gunicorn --bind 127.0.0.1:8443 --certfile /tmp/sgr.crt --keyfile /tmp/sgr.key laserena.wsgi:application --daemon --access-logfile /tmp/sgr-access.log --error-logfile /tmp/sgr-error.log
+          curl --cacert /tmp/sgr.crt https://127.0.0.1:8443/acceso/ -o /tmp/login.html
+      - name: Preparar UI de ensayo
+        run: |
+          mkdir -p videos
+          cat > mobile/android/app/src/androidTest/java/cl/sgr/android/VideoRealTest.java <<'JAVA'
+          package cl.sgr.android;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.graphics.Bitmap;
+          import android.graphics.Canvas;
+          import android.graphics.Color;
+          import android.graphics.Paint;
+          import android.net.Uri;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.widget.EditText;
+          import android.widget.TextView;
+          import androidx.core.content.FileProvider;
+          import androidx.test.core.app.ActivityScenario;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import org.junit.Test;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import static org.junit.Assert.*;
+          public class VideoRealTest {
+            ActivityScenario<MainActivity> scenario;
+            static void pause(long ms) throws Exception { Thread.sleep(ms); }
+            View find(View v, String label, boolean edit) {
+              if(edit && v instanceof EditText && label.contentEquals(((EditText)v).getHint())) return v;
+              if(!edit && v instanceof TextView && label.contentEquals(((TextView)v).getText())) return v;
+              if(v instanceof ViewGroup g) for(int i=0;i<g.getChildCount();i++){ View r=find(g.getChildAt(i),label,edit); if(r!=null)return r; }
+              return null;
+            }
+            void fill(String label,String value) throws Exception {
+              scenario.onActivity(a->{View v=find(a.findViewById(android.R.id.content),label,true);assertNotNull(label,v);((EditText)v).setText(value);v.requestRectangleOnScreen(new android.graphics.Rect(0,0,v.getWidth(),v.getHeight()),true);});
+              pause(400);
+            }
+            void click(String label) throws Exception {
+              scenario.onActivity(a->{View v=find(a.findViewById(android.R.id.content),label,false);assertNotNull(label,v);v.requestRectangleOnScreen(new android.graphics.Rect(0,0,v.getWidth(),v.getHeight()),true);});
+              pause(500);
+              scenario.onActivity(a->{View v=find(a.findViewById(android.R.id.content),label,false);while(v!=null&&!v.isClickable())v=(View)v.getParent();assertNotNull(label,v);assertTrue(v.performClick());});
+              pause(1600);
+            }
+            void firstDialog() throws Exception {
+              var instr=InstrumentationRegistry.getInstrumentation();
+              pause(800);
+              instr.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_DOWN);
+              instr.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+              pause(1000);
+            }
+            void verify(String text) {scenario.onActivity(a->assertNotNull(text,find(a.findViewById(android.R.id.content),text,false)));}
+            @Test public void recordActualBackend() throws Exception {
+              scenario=ActivityScenario.launch(MainActivity.class);
+              try {
+                fill("https://","https://127.0.0.1:8443"); fill("Usuario","funcionario.demo"); fill("Contraseña","Video-SGR-laboratorio-2026");
+                click("Ingresar"); pause(2000); verify("Panel de gestión");
+                click("Tubo"); click("Registrar compromiso");
+                fill("Origen","Visita municipal"); fill("Solicitante","Junta vecinal video"); fill("Territorio o sector","Centro"); fill("Descripción","Revisión de plaza comunitaria");
+                click("Guardar compromiso"); pause(1200); verify("Junta vecinal video");
+                click("Registrar actividad vinculada"); click("Elegir ítem"); firstDialog();
+                fill("Descripción","Inspección de plaza"); fill("Acción realizada","Registro de situación"); fill("Tarea preparatoria","Revisión de plaza");
+                click("Guardar actividad"); pause(1600); verify("Pendiente de aprobación");
+                click("Marcar realizada"); click("Evidencias"); click("Adjuntar fotografía");
+                fill("Tarea que acredita la fotografía","Inspección de plaza");
+                scenario.onActivity(a->{try{
+                  File dir=new File(a.getCacheDir(),"capturas");dir.mkdirs();File f=new File(dir,"evidencia.jpg");
+                  Bitmap b=Bitmap.createBitmap(640,480,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(b);c.drawColor(Color.rgb(220,230,225));Paint p=new Paint();p.setColor(Color.DKGRAY);p.setTextSize(28);c.drawText("Evidencia de laboratorio",32,80,p);c.drawText("Inspeccion de plaza",32,130,p);
+                  try(FileOutputStream out=new FileOutputStream(f)){b.compress(Bitmap.CompressFormat.JPEG,90,out);}
+                  Uri uri=FileProvider.getUriForFile(a,a.getPackageName()+".capturas",f);
+                  var m=MainActivity.class.getDeclaredMethod("onActivityResult",int.class,int.class,Intent.class);m.setAccessible(true);m.invoke(a,30,Activity.RESULT_OK,new Intent().setData(uri));
+                }catch(Exception e){throw new RuntimeException(e);}});
+                pause(1500); click("Confirmar y enviar"); 
+                var ins=InstrumentationRegistry.getInstrumentation(); pause(600);
+                var root=ins.getUiAutomation().getRootInActiveWindow();
+                var nodes=root.findAccessibilityNodeInfosByText("Enviar");for(var n:nodes)if("Enviar".contentEquals(n.getText())&&n.isClickable()){n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);break;}
+                pause(3000); verify("Inspección de plaza");
+                click("Inspección de plaza"); pause(3000); verify("Fotografía privada");
+              } finally { scenario.close(); }
+            }
+          }
+          JAVA
+          cd mobile/android
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          ./gradlew --no-daemon --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Habilitar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Grabar recorrido Android contra Django real
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb reverse tcp:8443 tcp:8443
+            adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell screenrecord --size 720x1280 --bit-rate 4000000 --time-limit 150 /sdcard/video.mp4 &
+            REC=$!
+            sleep 2
+            adb shell am instrument -w -e class cl.sgr.android.VideoRealTest cl.sgr.integracion.android.test/androidx.test.runner.AndroidJUnitRunner | tee videos/android-test.txt
+            adb shell pkill -INT screenrecord || true
+            wait "$REC" || true
+            adb pull /sdcard/video.mp4 videos/android-real.mp4
+            cp /tmp/sgr-access.log videos/
+            grep -F 'OK (1 test)' videos/android-test.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: videos-sgr-android-reales
+          path: videos/
+          if-no-files-found: error
