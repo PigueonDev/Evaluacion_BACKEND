@@ -122,6 +122,26 @@ jobs:
           }
           JAVA
           sed -i '/androidTestImplementation.*androidx.test:runner/a\    androidTestImplementation "androidx.test.espresso:espresso-core:3.6.1"' mobile/android/app/build.gradle
+          cat > /tmp/record-android.sh <<'SH'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          adb reverse tcp:8443 tcp:8443
+          adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r -t mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell rm -f /sdcard/video.mp4
+          adb shell screenrecord --size 720x1280 --bit-rate 4000000 --time-limit 95 /sdcard/video.mp4 &
+          rec=$!
+          sleep 2
+          adb shell am instrument -w -e class cl.sgr.android.VideoRealTest cl.sgr.integracion.android.test/androidx.test.runner.AndroidJUnitRunner | tee videos/android-test.txt
+          pid=$(adb shell pidof screenrecord | tr -d '\r')
+          if [ -n "$pid" ]; then adb shell kill -2 "$pid" || true; fi
+          wait "$rec" || true
+          sleep 2
+          adb pull /sdcard/video.mp4 videos/android-real.mp4
+          cp /tmp/sgr-access.log videos/
+          ffprobe -v error -show_entries format=duration videos/android-real.mp4
+          grep -F 'OK (1 test)' videos/android-test.txt
+          SH
           cd mobile/android
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
           ./gradlew --no-daemon --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest
@@ -138,18 +158,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          script: |
-            adb reverse tcp:8443 tcp:8443
-            adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r -t mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell screenrecord --size 720x1280 --bit-rate 4000000 --time-limit 150 /sdcard/video.mp4 &
-            sleep 2
-            adb shell am instrument -w -e class cl.sgr.android.VideoRealTest cl.sgr.integracion.android.test/androidx.test.runner.AndroidJUnitRunner | tee videos/android-test.txt
-            adb shell pkill -INT screenrecord || true
-            sleep 1
-            adb pull /sdcard/video.mp4 videos/android-real.mp4
-            cp /tmp/sgr-access.log videos/
-            grep -F 'OK (1 test)' videos/android-test.txt
+          script: bash /tmp/record-android.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
