@@ -100,10 +100,9 @@ jobs:
                 fill("Origen","Visita municipal"); fill("Solicitante","Junta vecinal video"); fill("Territorio o sector","Centro"); fill("Descripción","Revisión de plaza comunitaria");
                 click("Guardar compromiso"); pause(1200); verify("Junta vecinal video");
                 click("Registrar actividad vinculada"); click("Elegir ítem"); 
-                var dlg=InstrumentationRegistry.getInstrumentation().getUiAutomation().getRootInActiveWindow();
-                for(var n:dlg.findAccessibilityNodeInfosByText("Atención de usuario telefónica y presencial")) {if(n.isClickable()){n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);break;}}
+                androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Atención de usuario telefónica y presencial")).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(androidx.test.espresso.action.ViewActions.click());
                 pause(1200);
-                fill("Descripción","Inspección de plaza"); fill("Acción realizada","Registro de situación"); fill("Tarea preparatoria","Revisión de plaza");
+                fill("Descripción","Inspección de plaza"); fill("Acción realizada","Registro de situación"); fill("Teléfono del solicitante","56912345678"); fill("Tarea preparatoria","Revisión de plaza");
                 click("Guardar actividad"); pause(1600); verify("Pendiente de aprobación");
                 click("Marcar realizada"); click("Evidencias"); click("Adjuntar fotografía");
                 fill("Tarea que acredita la fotografía","Inspección de plaza");
@@ -115,15 +114,14 @@ jobs:
                   var m=MainActivity.class.getDeclaredMethod("onActivityResult",int.class,int.class,Intent.class);m.setAccessible(true);m.invoke(a,30,Activity.RESULT_OK,new Intent().setData(uri));
                 }catch(Exception e){throw new RuntimeException(e);}});
                 pause(1500); click("Confirmar y enviar"); 
-                var ins=InstrumentationRegistry.getInstrumentation(); pause(600);
-                var root=ins.getUiAutomation().getRootInActiveWindow();
-                var nodes=root.findAccessibilityNodeInfosByText("Enviar");for(var n:nodes)if("Enviar".contentEquals(n.getText())&&n.isClickable()){n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);break;}
+                androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Enviar")).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(androidx.test.espresso.action.ViewActions.click());
                 pause(3000); verify("Inspección de plaza");
                 click("Inspección de plaza"); pause(3000); verify("Fotografía privada");
               } finally { scenario.close(); }
             }
           }
           JAVA
+          sed -i '/androidTestImplementation.*androidx.test:runner/a\    androidTestImplementation "androidx.test.espresso:espresso-core:3.6.1"' mobile/android/app/build.gradle
           cd mobile/android
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
           ./gradlew --no-daemon --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest
@@ -145,11 +143,10 @@ jobs:
             adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
             adb install -r -t mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell screenrecord --size 720x1280 --bit-rate 4000000 --time-limit 150 /sdcard/video.mp4 &
-            REC=$!
             sleep 2
             adb shell am instrument -w -e class cl.sgr.android.VideoRealTest cl.sgr.integracion.android.test/androidx.test.runner.AndroidJUnitRunner | tee videos/android-test.txt
             adb shell pkill -INT screenrecord || true
-            wait "$REC" || true
+            sleep 1
             adb pull /sdcard/video.mp4 videos/android-real.mp4
             cp /tmp/sgr-access.log videos/
             grep -F 'OK (1 test)' videos/android-test.txt
